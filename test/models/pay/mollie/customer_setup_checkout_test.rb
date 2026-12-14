@@ -81,7 +81,7 @@ class Pay::Mollie::CustomerSetupCheckoutTest < ActiveSupport::TestCase
       assert_match(/\Atr_/, checkout.id)
       assert_match(%r{\Ahttps://www\.mollie\.com/}, checkout.url)
       payment = ::Mollie::Payment.get(checkout.id)
-      assert_equal "0.00", payment.amount.value
+      assert_equal 0, Pay::Mollie::Amount.to_subunits(payment.amount)
       assert_equal "EUR", payment.amount.currency
       assert_equal "first", payment.sequence_type
       assert_equal "creditcard", payment.method

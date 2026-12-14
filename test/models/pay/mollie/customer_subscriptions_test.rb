@@ -161,7 +161,7 @@ class Pay::Mollie::CustomerSubscriptionsTest < ActiveSupport::TestCase
       assert_equal "active", subscription.status
       assert_equal 2, subscription.quantity
       mollie_subscription = ::Mollie::Customer::Subscription.get(subscription.processor_id, customer_id: pay_customer.processor_id)
-      assert_equal "39.98", mollie_subscription.amount.value
+      assert_equal 39_98, Pay::Mollie::Amount.to_subunits(mollie_subscription.amount)
       assert_equal "Basic (monthly) (default)", mollie_subscription.description
       assert_equal Pay::Mollie.webhook_url, mollie_subscription.webhook_url
       assert_equal subscription.id, mollie_subscription.metadata.pay_subscription_id
