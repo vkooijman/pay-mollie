@@ -14,6 +14,11 @@ module Pay
     autoload :Interval, "pay/mollie/interval"
     autoload :Plan, "pay/mollie/plan"
 
+    # Handlers for Mollie's webhooks, subscribed in {Pay::Mollie.configure_webhooks}
+    module Webhooks
+      autoload :Notification, "pay/mollie/webhooks/notification"
+    end
+
     # Raised for every error pay-mollie reports. Errors from mollie-api-ruby are wrapped in it,
     # so apps only have to rescue Pay::Error. The original error stays available as #cause.
     #
@@ -97,11 +102,17 @@ module Pay
       Thread.current["MOLLIE_CLIENT"] = nil
     end
 
-    # Subscribes pay-mollie's webhook handlers to Pay's webhook events.
+    # Subscribes pay-mollie's webhook handlers to Pay's webhook events. Runs once on boot.
+    #
+    # Mollie sends one kind of webhook, stored as a `mollie.notification` event; its handler fires
+    # the named `mollie.payment.*` events. Pay subscribes by prefix (`^pay\.mollie\.notification`),
+    # so the two never overlap.
     #
     # @return [void]
     def self.configure_webhooks
-      # Filled in by [pay-mollie] 2: "mollie.notification" → Pay::Mollie::Webhooks::Notification
+      Pay::Webhooks.configure do |events|
+        events.subscribe "mollie.notification", Pay::Mollie::Webhooks::Notification.new
+      end
     end
 
     # The URL Mollie calls for every payment and subscription pay-mollie creates, including the
