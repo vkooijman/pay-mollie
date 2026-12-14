@@ -14,6 +14,7 @@ module Pay
     autoload :Checkout, "pay/mollie/checkout"
     autoload :Interval, "pay/mollie/interval"
     autoload :Plan, "pay/mollie/plan"
+    require "pay/mollie/return_sync" # Pay.sync(params) handles mollie_payment_id ([pay-mollie] 7)
 
     # Handlers for Mollie's webhooks, subscribed in {Pay::Mollie.configure_webhooks}
     module Webhooks

@@ -40,6 +40,7 @@ module Pay
           return unless amount.positive?
           return unless (pay_customer = find_pay_customer(payment.customer_id))
 
+          pay_charge = find_by(customer: pay_customer, processor_id: payment.id)
           payment_method_type = PAYMENT_METHOD_TYPES.fetch(payment.method.to_s, payment.method)
           attrs = {
             amount: amount,
@@ -50,7 +51,7 @@ module Pay
             metadata: payment.attributes["metadata"],
             object: payment.attributes,
             payment_method_type: payment_method_type,
-            subscription: subscription_for(payment, pay_customer)
+            subscription: subscription_for(payment, pay_customer, pay_charge)
           }
 
           if payment_method_type == "card"
@@ -59,7 +60,7 @@ module Pay
             attrs[:last4] = payment.details&.card_number.to_s
           end
 
-          if (pay_charge = find_by(customer: pay_customer, processor_id: payment.id))
+          if pay_charge
             pay_charge.with_lock { pay_charge.update!(attrs) }
             pay_charge
           else
@@ -70,15 +71,25 @@ module Pay
         raise Pay::Mollie::Error, e
       end
 
-      # The Pay subscription a payment belongs to, found by [pay-mollie] 5's
-      # `Pay::Mollie::Subscription.find_for_payment`; only one of this customer's.
+      # The Pay subscription a payment belongs to; only one of this customer's.
+      #
+      # - [pay-mollie] 5's `Pay::Mollie::Subscription.find_for_payment` (Mollie's `subscriptionId`,
+      #   then `metadata.pay_subscription_id`) finds it for the payments a subscription generates;
+      # - a subscription checkout's first payment has neither, so it is found by
+      #   `data["mollie_first_payment_id"]` (set by [pay-mollie] 7's checkout);
+      # - otherwise the charge keeps the subscription it is linked to, so syncing again (for
+      #   example on a refund's webhook) never unlinks it.
       #
       # @api private
-      def self.subscription_for(payment, pay_customer)
-        return unless Pay::Mollie::Subscription.respond_to?(:find_for_payment)
+      def self.subscription_for(payment, pay_customer, pay_charge)
+        subscription = Pay::Mollie::Subscription.find_for_payment(payment) if Pay::Mollie::Subscription.respond_to?(:find_for_payment)
+        subscription = nil unless subscription&.customer_id == pay_customer.id
 
-        subscription = Pay::Mollie::Subscription.find_for_payment(payment)
-        subscription if subscription&.customer_id == pay_customer.id
+        if subscription.nil? && payment.sequence_type == ::Mollie::Payment::RECURRINGTYPE_FIRST && pay_customer.respond_to?(:subscription_for_first_payment)
+          subscription = pay_customer.subscription_for_first_payment(payment.id)
+        end
+
+        subscription || pay_charge&.subscription
       end
       private_class_method :subscription_for
 

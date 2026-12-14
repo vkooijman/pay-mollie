@@ -251,6 +251,63 @@ How Mollie's statuses show up in Pay:
 The current period ends on Mollie's next payment date and starts one interval before it.
 Mollie subscriptions can't be paused: `pause` and `unpause` raise `Pay::NotSupportedError`.
 
+### Starting a subscription through checkout
+
+New customers have no mandate yet, so their subscription starts with Mollie's hosted checkout.
+The customer pays the first period by card; that **first payment** also creates the card mandate.
+
+```ruby
+checkout = current_user.payment_processor.checkout(
+  mode: :subscription,
+  plan: "basic_monthly",
+  quantity: 3,                         # default 1; the payment is the plan's amount × quantity
+  name: "default",                     # the Pay subscription name (default Pay.default_product_name)
+  redirect_url: checkout_returns_url,  # default: the app's root URL
+  cancel_url: pricing_url,             # optional
+  locale: "nl_NL"                      # optional
+)
+redirect_to checkout.url, allow_other_host: true, status: :see_other
+```
+
+`checkout` returns a `Pay::Mollie::Checkout` (`id` is the payment id `tr_…`, `url` Mollie's
+checkout page, `payment` the `::Mollie::Payment`). Mollie doesn't tell the app which payment a
+returning customer paid, so pay-mollie adds `mollie_payment_id=tr_…` to `redirect_url` and
+`cancel_url`.
+
+Once the payment is paid, pay-mollie creates the Mollie subscription on the new mandate, with its
+first renewal one interval after the day the first payment was paid, and records the first payment
+as a charge on it. Both the payment's webhook and the customer's return can do this; whichever
+comes first does it, and the other finds the subscription it created (a row lock on the Pay
+customer and the subscription's `data["mollie_first_payment_id"]` make sure exactly one Mollie
+subscription is created).
+
+#### The return page
+
+`Pay.sync(params)` understands `mollie_payment_id` (Pay's own `session_id`, `transaction_id`, …
+keep working), so a return controller that calls it, such as Jumpstart Pro's
+`Checkout::ReturnsController`, works unchanged. `Pay::Mollie.sync_from_params(params)` does the
+same for Mollie only. It returns:
+
+| Payment status | Returns |
+| --- | --- |
+| `paid` (subscription checkout) | the `Pay::Mollie::Subscription` |
+| `paid` (card update checkout) | what that checkout returns |
+| `open`, `pending` | the `::Mollie::Payment`: show "processing"; the webhook finishes it |
+| `failed`, `canceled`, `expired` | the `::Mollie::Payment`, with that `status` |
+| unknown id, or a customer that isn't a Pay customer | `nil` |
+
+```ruby
+case (result = Pay.sync(params))
+when Pay::Subscription then redirect_to dashboard_path, notice: "You're subscribed"
+when ::Mollie::Payment then redirect_to pricing_path, alert: "Payment #{result.status}"
+end
+```
+
+The payment id in the URL can be tampered with. The return sync fetches the payment from Mollie
+and only ever attaches data to the payment's own Pay customer, never to the signed-in user, so
+someone else's id can't add a subscription to the wrong account. Check
+`result.customer.owner` if your page shows details of what it returns.
+
 ## How pay-mollie plugs into Pay
 
 Pay has no plugin API for processors. pay-mollie is a Rails engine that:
