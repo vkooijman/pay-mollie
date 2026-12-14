@@ -8,6 +8,7 @@ module MollieWebhookTestHelpers
     complete_checkout: [Pay::Mollie, :complete_checkout],
     subscription_sync: [Pay::Mollie::Subscription, :sync],
     handle_failed_payment: [Pay::Mollie, :handle_failed_payment],
+    handle_paid_payment: [Pay::Mollie, :handle_paid_payment],
     payment_method_sync: [Pay::Mollie::PaymentMethod, :sync]
   }.freeze
 

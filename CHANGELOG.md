@@ -7,3 +7,4 @@
 - Payment methods from Mollie card mandates: `PaymentMethod.sync`, `Customer#sync_payment_methods`, `make_default!` moves active subscriptions to the mandate, `detach` revokes it
 - Subscriptions: sync Mollie subscriptions into Pay (status mapping, current period, plan and quantity from metadata), `subscribe` for customers with a valid mandate, `sync_subscriptions`
 - Receive Mollie webhooks (token in the URL, payment fetched in the background), sync Pay from them, and fire `mollie.payment.*` events
+- Failed renewals: `past_due` with the failed payment recorded, one payment-failed email per failed payment, `mollie.subscription.past_due` event, back to `active` when a later payment is paid; `Pay::Mollie::SyncSubscriptionsJob` reconciles subscriptions Mollie changed without a webhook

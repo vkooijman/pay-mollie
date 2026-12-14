@@ -14,6 +14,7 @@ module Pay
     autoload :Checkout, "pay/mollie/checkout"
     autoload :Interval, "pay/mollie/interval"
     autoload :Plan, "pay/mollie/plan"
+    require "pay/mollie/renewals" # required, not autoloaded: defines Pay::Mollie.handle_failed_payment
 
     # Handlers for Mollie's webhooks, subscribed in {Pay::Mollie.configure_webhooks}
     module Webhooks

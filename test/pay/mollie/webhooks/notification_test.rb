@@ -112,6 +112,43 @@ class Pay::Mollie::Webhooks::NotificationTest < ActiveSupport::TestCase
     end
   end
 
+  test "hands a paid renewal to the paid payment handler, after the subscription sync" do
+    stub_payment(:payment_recurring, id: RENEWAL)
+    order = []
+    calls = record_webhook_hooks(
+      subscription_sync: ->(*, **) { order << :subscription_sync },
+      handle_paid_payment: ->(*) { order << :handle_paid_payment }
+    ) { @notification.call({"id" => RENEWAL}) }
+
+    assert_equal 1, calls[:handle_paid_payment].size
+    assert_equal RENEWAL, calls[:handle_paid_payment].first.first.first.id
+    assert_equal %i[subscription_sync handle_paid_payment], order
+    assert_empty calls[:handle_failed_payment]
+  end
+
+  test "hands the failed payment handler the payment after the subscription sync" do
+    stub_payment(:payment_recurring, id: RENEWAL, status: "failed", paidAt: nil)
+    order = []
+    record_webhook_hooks(
+      subscription_sync: ->(*, **) { order << :subscription_sync },
+      handle_failed_payment: ->(*) { order << :handle_failed_payment }
+    ) { @notification.call({"id" => RENEWAL}) }
+
+    assert_equal %i[subscription_sync handle_failed_payment], order
+  end
+
+  test "does not treat other payments as paid renewals" do
+    {
+      "a failed renewal" => [:payment_recurring, {id: RENEWAL, status: "failed"}],
+      "a paid first payment" => [:payment, {}],
+      "a paid recurring payment without a subscription" => [:payment_recurring, {id: RENEWAL, subscriptionId: nil, metadata: {pay_subscription_id: nil}}]
+    }.each do |description, (fixture, overrides)|
+      stub_payment(fixture, **overrides)
+      calls = record_webhook_hooks { @notification.call({"id" => overrides[:id] || FIRST_PAYMENT}) }
+      assert_empty calls[:handle_paid_payment], description
+    end
+  end
+
   test "syncs the mandate of a first payment" do
     stub_payment(:payment)
 

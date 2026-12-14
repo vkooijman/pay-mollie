@@ -5,7 +5,8 @@ module Pay
       #
       # Mollie's classic webhooks only carry an id (`tr_…`) and are not signed, so this fetches the
       # payment from Mollie and trusts only that. It then brings Pay up to date (charge, checkout,
-      # subscription, failed renewal, payment method) and fires named events apps can subscribe to:
+      # subscription, failed or paid renewal, payment method) and fires named events apps can
+      # subscribe to:
       #
       # - `mollie.payment.<status>` for the payment's current status, one of {STATUSES}. Fired on
       #   every notification, so also again when a refund or chargeback triggers the webhook of a
@@ -15,6 +16,8 @@ module Pay
       #   Mollie's `amount_refunded` / `amount_charged_back` differs from the local Pay charge's
       #   `amount_refunded` / `data["amount_charged_back"]`, read before the charge is synced.
       #   Without a local charge, any amount above zero counts as a change.
+      # - `mollie.subscription.past_due`, fired by {Pay::Mollie.handle_failed_payment} with the Pay
+      #   subscription, once per failed renewal payment.
       #
       # The event payload is the `::Mollie::Payment`, fetched with its refunds and chargebacks
       # embedded. Mollie can call a webhook more than once and calls it again for each refund and
@@ -84,8 +87,14 @@ module Pay
             call_if_defined(Pay::Mollie::Subscription, :sync, payment.subscription_id, customer_id: payment.customer_id)
           end
 
-          if payment.failed? && payment.sequence_type == ::Mollie::Payment::RECURRINGTYPE_RECURRING && subscription_payment?(payment)
-            call_if_defined(Pay::Mollie, :handle_failed_payment, payment)
+          # After the subscription sync: sync keeps `past_due` while a failed renewal is recorded,
+          # and these handlers set or clear it (see Pay::Mollie::Renewals)
+          if payment.sequence_type == ::Mollie::Payment::RECURRINGTYPE_RECURRING && subscription_payment?(payment)
+            if payment.failed?
+              call_if_defined(Pay::Mollie, :handle_failed_payment, payment)
+            elsif payment.paid?
+              call_if_defined(Pay::Mollie, :handle_paid_payment, payment)
+            end
           end
 
           if payment.mandate_id.present? && payment.sequence_type == ::Mollie::Payment::RECURRINGTYPE_FIRST
