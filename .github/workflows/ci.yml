@@ -21,8 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: ["3.3", "3.4"]
-        rails: ["8.0", "8.1"]
+        ruby: ["3.3", "3.4", "4.0"]
+        rails: ["8.1"]
     env:
       RAILS_VERSION: ${{ matrix.rails }}
       CI: "true"

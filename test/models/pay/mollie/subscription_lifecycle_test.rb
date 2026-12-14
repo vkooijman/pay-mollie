@@ -1,6 +1,6 @@
 require "test_helper"
 
-# Pay::Mollie::Subscription#cancel, #cancel_now!, #resume, #swap, #change_quantity ([pay-mollie] 6)
+# Pay::Mollie::Subscription#cancel, #cancel_now!, #resume, #swap, #change_quantity
 class Pay::Mollie::SubscriptionLifecycleTest < ActiveSupport::TestCase
   SUBSCRIPTIONS_PATH = "customers/cst_8wmqcHMN4U/subscriptions".freeze
   SUBSCRIPTIONS_URL = "#{MollieTestHelpers::MOLLIE_API}/#{SUBSCRIPTIONS_PATH}".freeze

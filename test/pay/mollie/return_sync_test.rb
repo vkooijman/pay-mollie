@@ -1,6 +1,6 @@
 require "test_helper"
 
-# Pay.sync(params) and Pay::Mollie.sync_from_params on the checkout return URL ([pay-mollie] 7)
+# Pay.sync(params) and Pay::Mollie.sync_from_params on the checkout return URL
 class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   include MollieCheckoutTestHelpers
 

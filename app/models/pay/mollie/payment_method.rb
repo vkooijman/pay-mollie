@@ -12,9 +12,11 @@ module Pay
       extend Pay::Sync
 
       # Mollie method names that Pay calls something else
+      # @api private
       PAYMENT_METHOD_TYPES = {"creditcard" => "card"}.freeze
 
       # Pay subscription statuses that Mollie still charges (see {#detach})
+      # @api private
       RENEWING_STATUSES = %w[active trialing past_due].freeze
 
       # @!attribute mandate_status
@@ -23,6 +25,7 @@ module Pay
       # @!attribute mandate_created_at
       #   When Mollie created the mandate (ISO 8601); decides which mandate is the newest.
       #   @return [String, nil]
+      #   @api private
       store_accessor :data, :mandate_status, :mandate_created_at
 
       # Syncs a Mollie mandate into a payment method. Safe to run twice.
@@ -62,6 +65,7 @@ module Pay
       # @param mandate [::Mollie::Customer::Mandate]
       # @return [Hash] `payment_method_type` (`"card"` for `creditcard`, else Mollie's method),
       #   `brand`, `last4`, `exp_month`, `exp_year`, `mandate_status`, `mandate_created_at`
+      # @api private
       def self.extract_attributes(mandate)
         details = mandate.details
         expiry = details&.card_expiry_date.to_s.match(/\A(\d{4})-(\d{2})/)

@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest something pay-mollie should support
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The problem you're solving, and how you'd do it with Pay and another processor (such as Stripe).
+    validations:
+      required: true
+  - type: textarea
+    id: mollie
+    attributes:
+      label: Mollie
+      description: The Mollie API features involved, with links to Mollie's docs if you have them.

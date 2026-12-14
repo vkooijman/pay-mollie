@@ -1,4 +1,4 @@
-# Starts a subscription through Mollie's hosted checkout ([pay-mollie] 7)
+# Starts a subscription through Mollie's hosted checkout
 class CheckoutsController < ApplicationController
   def create
     checkout = pay_customer.checkout(

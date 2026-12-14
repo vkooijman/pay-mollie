@@ -2,8 +2,11 @@ module Pay
   module Mollie
     # Mollie's subscription intervals: `"<number> <unit>"`, where unit is day(s), week(s) or
     # month(s), up to one year (365 days, 52 weeks or 12 months).
+    # @api private
     module Interval
+      # `"<n> days"`, `"<n> weeks"` or `"<n> months"` (singular for 1)
       FORMAT = /\A(\d+) (days?|weeks?|months?)\z/
+      # The longest interval Mollie accepts, per unit (one year)
       MAXIMUM = {"day" => 365, "week" => 52, "month" => 12}.freeze
 
       # @param interval [String] such as `"1 month"` or `"14 days"`

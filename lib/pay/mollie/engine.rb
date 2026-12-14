@@ -12,6 +12,7 @@ module Pay
     # Mollie is enabled with `Pay.enabled_processors << :mollie`, usually in
     # `config/initializers/pay.rb`. Pay's own processors check this in `before_initialize`, which
     # runs before the app's initializers; pay-mollie checks it later so that initializer counts.
+    # @api private
     class Engine < ::Rails::Engine
       engine_name "pay_mollie"
 

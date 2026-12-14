@@ -21,6 +21,7 @@ module Pay
     #   Pay::Mollie::SyncSubscriptionsJob.perform_later(customer_id: "cst_8wmqcHMN4U")
     class SyncSubscriptionsJob < Pay::ApplicationJob
       # Pay statuses of subscriptions that aren't ended
+      # @api private
       STATUSES = %w[active trialing past_due incomplete].freeze
 
       # @!attribute [rw] sync_delay
@@ -54,6 +55,7 @@ module Pay
       #
       # @param customer_id [String, nil] a Mollie customer id (`cst_…`) to limit them to
       # @return [ActiveRecord::Relation<Pay::Mollie::Subscription>]
+      # @api private
       def self.subscriptions(customer_id: nil)
         scope = Pay::Mollie::Subscription.joins(:customer).where(pay_customers: {processor: "mollie"})
         scope = scope.where(pay_customers: {processor_id: customer_id}) if customer_id.present?

@@ -1,7 +1,7 @@
 require "test_helper"
 
 # A subscription checkout finished by the webhook and by the customer's return, through the real
-# webhook dispatcher ([pay-mollie] 2) and Pay.sync ([pay-mollie] 7).
+# webhook dispatcher and Pay.sync.
 class MollieSubscriptionCheckoutTest < ActiveSupport::TestCase
   include MollieCheckoutTestHelpers
 

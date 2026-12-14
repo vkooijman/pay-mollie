@@ -1,6 +1,6 @@
 require "test_helper"
 
-# Pay::Mollie::Customer#checkout(mode: :setup) and #complete_setup_checkout ([pay-mollie] 8)
+# Pay::Mollie::Customer#checkout(mode: :setup) and #complete_setup_checkout
 class Pay::Mollie::CustomerSetupCheckoutTest < ActiveSupport::TestCase
   include MollieWebhookTestHelpers
   include ActiveJob::TestHelper
@@ -258,7 +258,7 @@ class Pay::Mollie::CustomerSetupCheckoutTest < ActiveSupport::TestCase
     refute old.reload.default?
     assert_equal 2, @pay_customer.payment_methods.count
     assert_equal [{"mandateId" => NEW_MANDATE}], patches, "the active subscription is moved once"
-    assert_equal "past_due", subscription.reload.status, "[pay-mollie] 9 resolves past due subscriptions"
+    assert_equal "past_due", subscription.reload.status, "a paid retry resolves past due subscriptions"
   end
 
   private

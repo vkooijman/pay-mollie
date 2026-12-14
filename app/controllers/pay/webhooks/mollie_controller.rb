@@ -14,6 +14,7 @@ module Pay
     # - 200 for a refund or chargeback id (`re_…`, `chb_…`), which pay-mollie doesn't handle in v1:
     #   logged and not stored, so Mollie stops retrying;
     # - 200 for a payment id, after storing and enqueuing it.
+    # @api private
     class MollieController < BaseController
       # Ids Mollie can post: payments, refunds and chargebacks
       ID_FORMAT = /\A(tr|re|chb)_[A-Za-z0-9]+\z/

@@ -1,7 +1,7 @@
 module Pay
   module Mollie
     # A Mollie subscription. `processor_id` is the Mollie subscription id (`sub_…`); it changes when
-    # a canceled subscription is resumed. Implemented by [pay-mollie] 5 and 6.
+    # a canceled subscription is resumed.
     #
     # Mollie has no plans: the subscription's metadata (`pay_plan`, `pay_quantity`, `pay_name`,
     # `pay_subscription_id`) links it back to Pay. Mollie sends no webhook when a subscription
@@ -11,17 +11,21 @@ module Pay
 
       # Mollie statuses that map onto a single Pay status. `active`, `canceled` and `completed`
       # depend on the local record; see {.status_attributes}.
+      # @api private
       STATUSES = {"pending" => "incomplete", "suspended" => "past_due"}.freeze
 
       # Mollie subscription statuses that count as live: a new description must not be used by a
       # live subscription of the customer, and only a live Mollie subscription can replace the one
       # a Pay subscription points to (after a resume).
+      # @api private
       LIVE_STATUSES = %w[pending active suspended].freeze
 
       # Mollie returns at most 250 items per page.
+      # @api private
       PAGE_SIZE = 250
 
       # The Mollie subscription, when {.sync} or {Pay::Mollie::Customer#subscribe} already has it.
+      # @api private
       attr_writer :api_record
 
       # Creates or updates the Pay subscription for a Mollie subscription.
@@ -90,6 +94,7 @@ module Pay
       #
       # @param payment [::Mollie::Payment]
       # @return [Pay::Mollie::Subscription, nil]
+      # @api private
       def self.find_for_payment(payment)
         return unless (pay_customer = find_pay_customer(payment.customer_id))
 
@@ -117,6 +122,7 @@ module Pay
       # @return [String] `base`, or `base` with a short random suffix when a live Mollie
       #   subscription of the customer already uses it
       # @raise [Pay::Mollie::Error]
+      # @api private
       def self.unique_description(pay_customer, base, except: nil)
         return base unless pay_customer.processor_id?
 
@@ -204,12 +210,12 @@ module Pay
       # - `pending` (waiting for a mandate) → `incomplete`; `suspended` (mandate became invalid)
       #   → `past_due`.
       # - `active` → `active`, except that a local `past_due` is kept while
-      #   `data["mollie_failed_payment_id"]` is set. [pay-mollie] 9 sets both when a renewal
+      #   `data["mollie_failed_payment_id"]` is set. {Pay::Mollie::Renewals} sets both when a renewal
       #   payment fails, and clears the key and sets `active` when a later payment of the
       #   subscription is paid. Mollie keeps the subscription `active` while it retries, so sync
       #   must not wipe `past_due` (and needs no API call to decide).
       #   A local `ends_at` is kept as well: a Mollie cancel is immediate and final, so on an
-      #   active Mollie subscription it can only come from a `cancel` ([pay-mollie] 6) that hasn't
+      #   active Mollie subscription it can only come from a {#cancel} that hasn't
       #   reached Mollie yet. It is cleared when the record moves to a new Mollie subscription
       #   (after a resume).
       # - `canceled` / `completed`:
@@ -266,7 +272,7 @@ module Pay
         pay_subscription.current_period_end.in_time_zone.to_date.in_time_zone.end_of_day.change(usec: 0)
       end
 
-      # `active`, or `past_due` while [pay-mollie] 9 has recorded a failed renewal payment.
+      # `active`, or `past_due` while a failed renewal payment is recorded.
       #
       # @api private
       def self.active_status(pay_subscription)
@@ -330,7 +336,7 @@ module Pay
         raise Pay::NotSupportedError, "Mollie does not support pausing subscriptions"
       end
 
-      # == Lifecycle ([pay-mollie] 6)
+      # == Lifecycle
       #
       # Mollie can create, update and cancel a subscription, nothing else: a cancel is immediate
       # and final. Pay's lifecycle is emulated on top of that:
@@ -343,6 +349,7 @@ module Pay
       #   the next payment (no proration).
 
       # Message for changes Mollie refuses on a canceled subscription.
+      # @api private
       ENDED_MESSAGE = "This subscription has ended and Mollie can't change a canceled subscription; start a new one instead"
 
       # Whether {#resume} can bring the subscription back: only during the grace period of a
@@ -546,7 +553,7 @@ module Pay
       end
 
       # Mollie retries a failed renewal itself (up to 5 times, daily) and cancels the subscription
-      # when they all fail; see [pay-mollie] 9. There is no API to retry it sooner.
+      # when they all fail; see {Pay::Mollie::Renewals}. There is no API to retry it sooner.
       #
       # @raise [Pay::NotSupportedError] always
       def retry_failed_payment(**options)

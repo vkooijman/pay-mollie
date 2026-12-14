@@ -1,7 +1,6 @@
 require "test_helper"
 
 # Pay::Mollie::Customer#checkout(mode: :subscription) and #complete_subscription_checkout
-# ([pay-mollie] 7)
 class Pay::Mollie::CustomerSubscriptionCheckoutTest < ActiveSupport::TestCase
   include MollieCheckoutTestHelpers
 

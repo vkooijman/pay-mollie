@@ -1,11 +1,11 @@
 module Pay
   module Mollie
-    # Failed renewals and their recovery ([pay-mollie] 9).
+    # Failed renewals and their recovery.
     #
     # Mollie keeps a subscription `active` while it retries a failed renewal (up to 5 times, about
     # once a day, each retry a new payment), then cancels it without a webhook for the subscription
     # itself. pay-mollie records the failure on the Pay subscription and lets the subscription sync
-    # ([pay-mollie] 5) do the rest:
+    # ({Pay::Mollie::Subscription.sync}) do the rest:
     #
     # - a failed renewal sets `status: "past_due"` and `data["mollie_failed_payment_id"]`; the sync
     #   keeps `past_due` while that key is set and Mollie says `active`, and turns the subscription
@@ -32,6 +32,7 @@ module Pay
     # - `mollie_last_paid_payment_at`: `createdAt` of the newest paid renewal seen;
     # - `mollie_payment_failed_emails`: the failed payment ids the payment-failed email was sent
     #   for (the last {NOTIFIED_LIMIT}).
+    # @api private
     module Renewals
       # How many notified failed payment ids are kept. Mollie retries a renewal at most 5 times.
       NOTIFIED_LIMIT = 10
@@ -190,6 +191,7 @@ module Pay
     # @param payment [::Mollie::Payment] the failed payment
     # @return [Pay::Mollie::Subscription, nil] the subscription, or nil when the payment isn't a
     #   failed renewal of a known Pay subscription or belongs to a Mollie subscription it moved on from
+    # @api private
     def self.handle_failed_payment(payment)
       Renewals.handle_failed_payment(payment)
     end
@@ -206,6 +208,7 @@ module Pay
     # @param payment [::Mollie::Payment] the paid payment
     # @return [Pay::Mollie::Subscription, nil] the subscription, or nil when the payment isn't a
     #   paid renewal of a known Pay subscription or belongs to a Mollie subscription it moved on from
+    # @api private
     def self.handle_paid_payment(payment)
       Renewals.handle_paid_payment(payment)
     end

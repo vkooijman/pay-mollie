@@ -259,7 +259,7 @@ class Pay::Mollie::Webhooks::NotificationTest < ActiveSupport::TestCase
 
   test "processing the same notification twice changes nothing the second time" do
     stub_payment(:payment, amountRefunded: {value: "5.00", currency: "EUR"})
-    # Stands in for [pay-mollie] 3: update-or-create the charge from the payment
+    # Stands in for Pay::Mollie::Charge.sync: update-or-create the charge from the payment
     charge_sync = ->(payment_id, object:) {
       customer = Pay::Customer.find_by!(processor: "mollie", processor_id: object.customer_id)
       charge = customer.charges.find_or_initialize_by(processor_id: payment_id)

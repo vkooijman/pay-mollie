@@ -15,9 +15,10 @@ module Pay
     autoload :Interval, "pay/mollie/interval"
     autoload :Plan, "pay/mollie/plan"
     require "pay/mollie/renewals" # required, not autoloaded: defines Pay::Mollie.handle_failed_payment
-    require "pay/mollie/return_sync" # Pay.sync(params) handles mollie_payment_id ([pay-mollie] 7)
+    require "pay/mollie/return_sync" # Pay.sync(params) handles mollie_payment_id
 
     # Handlers for Mollie's webhooks, subscribed in {Pay::Mollie.configure_webhooks}
+    # @api private
     module Webhooks
       autoload :Notification, "pay/mollie/webhooks/notification"
     end
@@ -46,6 +47,7 @@ module Pay
     end
 
     # The mollie-api-ruby versions this gem works with
+    # @api private
     MOLLIE_API_VERSION = "~> 4.19".freeze
 
     extend Pay::Env
@@ -100,6 +102,7 @@ module Pay
     # the current thread's client is reset so it picks up the key too.
     #
     # @return [void]
+    # @api private
     def self.setup
       ::Mollie::Client.configure { |config| config.api_key = api_key }
       Thread.current["MOLLIE_CLIENT"] = nil
@@ -112,6 +115,7 @@ module Pay
     # so the two never overlap.
     #
     # @return [void]
+    # @api private
     def self.configure_webhooks
       Pay::Webhooks.configure do |events|
         events.subscribe "mollie.notification", Pay::Mollie::Webhooks::Notification.new
@@ -159,12 +163,13 @@ module Pay
     #
     # Does nothing unless the payment is paid, carries `metadata.pay_checkout` and belongs to a
     # Pay customer. Otherwise hands over by `pay_checkout`:
-    # `"subscription"` → {Pay::Mollie::Customer#complete_subscription_checkout} ([pay-mollie] 7),
-    # `"setup"` → {Pay::Mollie::Customer#complete_setup_checkout} ([pay-mollie] 8).
+    # `"subscription"` → {Pay::Mollie::Customer#complete_subscription_checkout},
+    # `"setup"` → {Pay::Mollie::Customer#complete_setup_checkout}.
     #
     # @param payment [::Mollie::Payment] a first payment created by `Customer#checkout`
     # @return [Pay::Mollie::Subscription, Pay::Mollie::PaymentMethod, nil] what the handler returns
     # @raise [Pay::Mollie::Error]
+    # @api private
     def self.complete_checkout(payment)
       kind = payment.metadata.try(:pay_checkout).to_s
       return unless payment.paid? && kind.present?

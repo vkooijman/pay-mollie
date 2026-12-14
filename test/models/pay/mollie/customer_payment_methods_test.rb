@@ -1,6 +1,6 @@
 require "test_helper"
 
-# Pay::Mollie::Customer#sync_payment_methods ([pay-mollie] 4)
+# Pay::Mollie::Customer#sync_payment_methods
 class Pay::Mollie::CustomerPaymentMethodsTest < ActiveSupport::TestCase
   CUSTOMER_ID = "cst_8wmqcHMN4U"
 

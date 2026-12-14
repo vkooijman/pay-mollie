@@ -2,16 +2,18 @@
 
 ## Unreleased
 
-- Requires Rails 8.0 or later (8.0 and 8.1 are tested) and Ruby 3.2 or later
-- Register Mollie as a Pay 13 processor: configuration, webhook route, Mollie customers
-- Charges: sync paid Mollie payments (card brand and last 4, subscription, refunded and charged-back amounts), receipt email on creation, `refund!`
-- `amount_refunded` counts refunds from when they are created (queued, pending, processing or refunded), as Stripe does; `refund!` checks Mollie's `amountRemaining`
-- Payment methods from Mollie card mandates: `PaymentMethod.sync`, `Customer#sync_payment_methods`, `make_default!` moves active subscriptions to the mandate, `detach` revokes it
-- Subscriptions: sync Mollie subscriptions into Pay (status mapping, current period, plan and quantity from metadata), `subscribe` for customers with a valid mandate, `sync_subscriptions`
+## 0.1.0
+
+First release: subscriptions paid by card through Mollie's hosted checkout.
+
+- Requires Pay 13, mollie-api-ruby 4.19 or later 4.x, Rails 8.1 or later and Ruby 3.3 or later (Ruby 3.3, 3.4 and 4.0 are tested)
+- Mollie as a Pay processor: configuration through credentials or the environment, `plan_resolver` for plan prices, Mollie customers
+- Subscription checkout: `checkout(mode: :subscription)` starts a card first payment in Mollie's hosted checkout; the paid webhook or the customer's return creates exactly one Mollie subscription, one interval after the first payment. `Pay.sync(params)` handles `mollie_payment_id` on the return URL
+- `subscribe` for customers that already have a valid mandate; `sync_subscriptions` and `sync!` map Mollie's statuses and periods to Pay
+- Subscription lifecycle: `cancel` (grace period until the paid-through date), `cancel_now!`, `resume` (a new Mollie subscription from the old paid-through date), `swap` and `change_quantity` (from the next payment, without proration)
 - A subscription canceled outside the app (Mollie dashboard, API) keeps access until the end of its paid-through day, like `cancel`
-- Subscription lifecycle: `cancel` (grace period until the paid-through date), `cancel_now!`, `resume` (a new Mollie subscription from the old paid-through date), `swap` and `change_quantity` (from the next payment, no proration)
-- Receive Mollie webhooks (token in the URL, payment fetched in the background), sync Pay from them, and fire `mollie.payment.*` events
-- Update a customer's card: `checkout(mode: :setup)` starts a €0.00 card checkout; once paid, the new mandate becomes the default payment method and active subscriptions move to it (no charge is recorded)
-- A setup checkout whose mandate Mollie hasn't marked valid yet is finished once it is (`CompleteSetupCheckoutJob`)
-- Failed renewals: `past_due` with the failed payment recorded, one payment-failed email per failed payment, `mollie.subscription.past_due` event, back to `active` when a later payment is paid; `Pay::Mollie::SyncSubscriptionsJob` reconciles subscriptions Mollie changed without a webhook
-- Subscription checkout: `checkout(mode: :subscription)` starts a card first payment in Mollie's hosted checkout; the paid webhook or the customer's return creates exactly one Mollie subscription, one interval after the first payment. `Pay.sync(params)` and `Pay::Mollie.sync_from_params` handle `mollie_payment_id` on the return URL
+- Failed renewals: `past_due` with the failed payment recorded, one payment-failed email per failed payment, a `mollie.subscription.past_due` event, back to `active` when a later payment is paid. `Pay::Mollie::SyncSubscriptionsJob` reconciles subscriptions Mollie changed without a webhook
+- Payment methods from Mollie card mandates: `sync_payment_methods`, `make_default!` moves active subscriptions to the mandate, `detach` revokes it
+- Card updates: `checkout(mode: :setup)` starts a €0.00 card checkout; once it's paid, the new mandate becomes the default payment method and active subscriptions move to it. `CompleteSetupCheckoutJob` finishes the update when Mollie marks the mandate valid only later
+- Charges: paid Mollie payments become charges (card brand and last 4 digits, subscription, refunded and charged-back amounts), with Pay's receipt email. `refund!` (full or partial) checks Mollie's `amountRemaining`; `amount_refunded` counts refunds from when they are created, as Stripe does
+- Webhooks: a secret token in the URL, payments fetched from Mollie in the background, and `mollie.payment.*` events
