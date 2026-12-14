@@ -68,6 +68,36 @@ module Pay
 
       # == Payment methods ([pay-mollie] 4: sync_payment_methods)
       #
+
+      # @!attribute mollie_default_mandate_id
+      #   The mandate the customer chose as default with {Pay::Mollie::PaymentMethod#make_default!}.
+      #   Syncs keep it the default while it exists; without it the newest valid mandate is default.
+      #   @return [String, nil]
+      store_accessor :data, :mollie_default_mandate_id
+
+      # Mirrors the customer's Mollie mandates as payment methods: valid and pending mandates are
+      # created or updated, and payment methods whose mandate is gone or invalid are removed.
+      # Safe to run twice.
+      #
+      # @return [Array<Pay::Mollie::PaymentMethod>] the customer's payment methods after the sync
+      # @raise [Pay::Mollie::Error]
+      def sync_payment_methods
+        return [] unless processor_id?
+
+        mandates = Pay::Mollie::PaymentMethod.all_pages(::Mollie::Customer::Mandate.all(customer_id: processor_id, limit: 250))
+        mandates.each do |mandate|
+          Pay::Mollie::PaymentMethod.sync(mandate.id, customer_id: processor_id, object: mandate, customer: self)
+        end
+
+        kept = mandates.reject(&:invalid?).map(&:id)
+        gone = payment_methods.where.not(processor_id: kept).pluck(:processor_id)
+        Pay::Mollie::PaymentMethod.remove(self, gone) if gone.any?
+
+        payment_methods.reload.to_a
+      rescue ::Mollie::Exception => e
+        raise Pay::Mollie::Error, e
+      end
+
       # (end of payment methods)
 
       # == Subscriptions ([pay-mollie] 5: subscribe, sync_subscriptions)

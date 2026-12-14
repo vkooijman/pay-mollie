@@ -14,6 +14,8 @@ customer `cst_8wmqcHMN4U` paid first payment `tr_7UhSN1zuXS` by card, which crea
 | mandate.json | Valid card mandate |
 | subscription.json | Active monthly subscription |
 | refund.json | Pending full refund of the paid first payment |
+| mandates_list.json | List of the customer's mandates (one page): mandate.json |
+| subscriptions_list.json | List of the customer's subscriptions (one page): subscription.json |
 
 Make variants in tests with overrides (`mollie_json(:payment, status: "failed")`) rather than new
 files where you can. When you need a new file, name it after the resource and the variant

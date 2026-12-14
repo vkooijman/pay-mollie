@@ -117,6 +117,30 @@ Mollie refund. Mollie finishes refunds later, so `amount_refunded` follows Molli
 webhooks sync it again as the refund and any chargebacks progress. `capture` and `authorize` raise
 `Pay::NotSupportedError`.
 
+### Payment methods
+
+Each Mollie mandate (`mdt_…`) is a `Pay::Mollie::PaymentMethod`. For card mandates it has
+`payment_method_type` `"card"`, `brand`, `last4`, `exp_month` and `exp_year`.
+
+```ruby
+pay_customer = user.payment_processor
+pay_customer.sync_payment_methods     # mirror the customer's mandates; removes revoked ones
+pay_customer.default_payment_method   # the default mandate
+
+payment_method.make_default!          # active Mollie subscriptions move to this mandate
+payment_method.detach                 # revokes the mandate at Mollie
+Pay::Mollie::PaymentMethod.sync("mdt_…", customer_id: "cst_…")
+```
+
+- **Default:** the mandate chosen with `make_default!` (kept in the customer's
+  `data["mollie_default_mandate_id"]`) stays the default; without a choice, the most recently
+  created valid mandate is. Valid and pending mandates are kept; invalid (revoked) ones are removed.
+- **`make_default!`** PATCHes every *active* Mollie subscription of the customer to the mandate, so
+  renewals charge that card. Subscriptions in another state are left alone.
+- **`detach`** raises `Pay::Mollie::Error` when the mandate is the customer's only valid one and a
+  subscription still renews (an active, trialing or past due Pay subscription that isn't
+  cancelled): Mollie could no longer charge it. Add another card first.
+
 ## How pay-mollie plugs into Pay
 
 Pay has no plugin API for processors. pay-mollie is a Rails engine that:
