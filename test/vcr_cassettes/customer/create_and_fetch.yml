@@ -1,0 +1,101 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.mollie.com/v2/customers
+    body:
+      encoding: UTF-8
+      string: '{"name":"VCR Customer","email":"vcr-customer@example.com","metadata":{"pay_customer_id":1}}'
+    headers:
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - application/json
+      Content-Type:
+      - application/json
+      Authorization:
+      - Bearer <MOLLIE_API_KEY>
+  response:
+    status:
+      code: 201
+      message: Created
+    headers:
+      Content-Type:
+      - application/hal+json
+      Content-Length:
+      - '521'
+      Date:
+      - Mon, 14 Dec 2026 10:12:59 GMT
+      X-Robots-Tag:
+      - noindex
+      Via:
+      - 1.1 google, 1.1 mollie-edge (edge-b/ba26c02b), 1.1 google
+      Server:
+      - Mollie
+      X-Mollie-Api-Gateway-Requestid:
+      - 01a2740a93887591b4c3caff85099b58
+      Ratelimit-Policy:
+      - '"post-v2-customers";q=2;w=1;mollie-burst=2'
+      Ratelimit:
+      - '"post-v2-customers";r=2;t=0;mollie-burst=2'
+      X-Xss-Protection:
+      - 1; mode=block
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      Alt-Svc:
+      - h3=":443"; ma=2592000
+    body:
+      encoding: UTF-8
+      string: '{"resource":"customer","id":"cst_398ewtVWym","mode":"test","name":"VCR
+        Customer","email":"vcr-customer@example.com","locale":null,"metadata":{"pay_customer_id":1},"createdAt":"2026-12-14T10:12:59+00:00","_links":{"self":{"href":"https://api.mollie.com/v2/customers/cst_398ewtVWym","type":"application/hal+json"},"dashboard":{"href":"https://my.mollie.com/dashboard/org_19107079/customers/cst_398ewtVWym","type":"text/html"},"documentation":{"href":"https://docs.mollie.com/reference/create-customer","type":"text/html"}}}'
+  recorded_at: Mon, 14 Dec 2026 10:12:59 GMT
+- request:
+    method: get
+    uri: https://api.mollie.com/v2/customers/cst_398ewtVWym
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - application/json
+      Content-Type:
+      - application/json
+      Authorization:
+      - Bearer <MOLLIE_API_KEY>
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Content-Type:
+      - application/hal+json
+      Content-Length:
+      - '518'
+      Date:
+      - Mon, 14 Dec 2026 10:13:00 GMT
+      X-Robots-Tag:
+      - noindex
+      Via:
+      - 1.1 google, 1.1 mollie-edge (edge-b/ba26c02b), 1.1 google
+      Server:
+      - Mollie
+      X-Mollie-Api-Gateway-Requestid:
+      - 01a2740a93f37e99b7a5d2dce59c753d
+      Ratelimit-Policy:
+      - '"get-v2-customers-*";q=3;w=1;mollie-burst=3'
+      Ratelimit:
+      - '"get-v2-customers-*";r=3;t=0;mollie-burst=3'
+      X-Xss-Protection:
+      - 1; mode=block
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      Alt-Svc:
+      - h3=":443"; ma=2592000
+    body:
+      encoding: UTF-8
+      string: '{"resource":"customer","id":"cst_398ewtVWym","mode":"test","name":"VCR
+        Customer","email":"vcr-customer@example.com","locale":null,"metadata":{"pay_customer_id":1},"createdAt":"2026-12-14T10:12:59+00:00","_links":{"self":{"href":"https://api.mollie.com/v2/customers/cst_398ewtVWym","type":"application/hal+json"},"dashboard":{"href":"https://my.mollie.com/dashboard/org_19107079/customers/cst_398ewtVWym","type":"text/html"},"documentation":{"href":"https://docs.mollie.com/reference/get-customer","type":"text/html"}}}'
+  recorded_at: Mon, 14 Dec 2026 10:13:00 GMT
+recorded_with: VCR 6.4.1
