@@ -1,0 +1,15 @@
+{
+  "resource": "customer",
+  "id": "cst_8wmqcHMN4U",
+  "mode": "test",
+  "name": "Ann Example",
+  "email": "ann@example.com",
+  "locale": null,
+  "metadata": {"pay_customer_id": 1},
+  "createdAt": "2026-12-12T10:00:00+00:00",
+  "_links": {
+    "self": {"href": "https://api.mollie.com/v2/customers/cst_8wmqcHMN4U", "type": "application/hal+json"},
+    "dashboard": {"href": "https://www.mollie.com/dashboard/org_12345678/customers/cst_8wmqcHMN4U", "type": "text/html"},
+    "documentation": {"href": "https://docs.mollie.com/reference/get-customer", "type": "text/html"}
+  }
+}
