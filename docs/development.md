@@ -75,8 +75,14 @@ checkout lets you choose each payment's outcome. Record the run in the results t
 1. **New subscription, paid.** Subscribe to `daily`, pay. The return page shows the subscription;
    Billing shows it `active`, the first payment as a charge linked to it, and the card as the
    default payment method; Activity shows `mollie.payment.paid` and a receipt email.
-2. **First payment failed, canceled or expired.** Subscribe and choose each outcome in turn. The
-   return page shows the payment's status; no subscription and no charge are created.
+2. **First payment failed, open or expired.** Subscribe and choose each outcome in turn. No
+   subscription and no charge are created. The return page shows `failed` and `open`; after
+   `expired` Mollie doesn't send the customer back (by design), only the webhook arrives. Mollie
+   sends no webhook for `open`. The card test checkout has no `canceled` outcome: a customer
+   cancels by leaving through the checkout's back link, which goes to the cancel URL (also the
+   return page). Mollie creates a mandate even for these payments: `invalid` ones are ignored, a
+   `pending` one (from an open payment) can show up as a payment method but never becomes the
+   default, and is removed once the payment expires.
 3. **Renewal paid.** The day after scenario 1, Mollie charges the renewal. Billing shows a second
    charge linked to the subscription, and the period moved one day forward.
 4. **Renewal failed, then paid.** A failed renewal makes the subscription `past_due` and sends a
