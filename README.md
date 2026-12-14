@@ -92,6 +92,45 @@ When the owner's email changes, Pay's `CustomerSyncJob` updates the Mollie custo
 Payment methods are Mollie mandates, created by a paid first payment through Mollie's hosted
 checkout; `add_payment_method` and `update_payment_method` raise `Pay::NotSupportedError`.
 
+### Subscriptions
+
+A Mollie subscription can only be created for a customer with a valid mandate. For a customer
+that already has one, `subscribe` creates it directly; new customers start with a checkout.
+
+```ruby
+pay_customer = user.payment_processor
+pay_customer.subscribe(plan: "basic_monthly", quantity: 3)                         # first charge today
+pay_customer.subscribe(plan: "basic_monthly", start_date: Date.current + 1.month) # first charge later
+```
+
+`subscribe` charges the default payment method's mandate (otherwise the customer's first valid
+mandate at Mollie) and raises `Pay::Mollie::Error` when there is none. The Mollie subscription
+gets the plan's amount × quantity and interval, a description that is unique among the
+customer's active subscriptions (`"Basic (monthly) (default)"`), the webhook URL, and metadata
+(`pay_name`, `pay_plan`, `pay_quantity`, `pay_subscription_id`) that links it and its payments
+back to the Pay subscription.
+
+Mollie sends no webhook when a subscription itself changes, so pay-mollie syncs subscriptions
+on each of their payments (and in a reconciliation job). To sync by hand:
+
+```ruby
+pay_customer.sync_subscriptions  # every Mollie subscription of the customer
+subscription.sync!               # one subscription
+```
+
+How Mollie's statuses show up in Pay:
+
+| Mollie | Pay `status` | Notes |
+| --- | --- | --- |
+| `pending` (waiting for a mandate) | `incomplete` | |
+| `active` | `active` | stays `past_due` while a failed renewal payment is unresolved |
+| `suspended` (mandate became invalid) | `past_due` | |
+| `canceled` / `completed`, canceled through Pay | `active` until `ends_at`, then `canceled` | access until the paid-through date: `on_grace_period?` is true |
+| `canceled` / `completed`, canceled by Mollie | `canceled` | `ends_at` = when Mollie canceled it; Mollie cancels a subscription after its failed retries |
+
+The current period ends on Mollie's next payment date and starts one interval before it.
+Mollie subscriptions can't be paused: `pause` and `unpause` raise `Pay::NotSupportedError`.
+
 ## How pay-mollie plugs into Pay
 
 Pay has no plugin API for processors. pay-mollie is a Rails engine that:
