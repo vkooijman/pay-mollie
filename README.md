@@ -92,6 +92,31 @@ When the owner's email changes, Pay's `CustomerSyncJob` updates the Mollie custo
 Payment methods are Mollie mandates, created by a paid first payment through Mollie's hosted
 checkout; `add_payment_method` and `update_payment_method` raise `Pay::NotSupportedError`.
 
+### Charges, receipts and refunds
+
+A Mollie payment becomes a `Pay::Mollie::Charge` once it is **paid**; open, failed, expired and
+canceled payments never do, and neither do €0.00 payments that only add a card. Syncing a payment
+again updates its charge, so it is safe to repeat:
+
+```ruby
+charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS") # nil when unpaid or not a Pay customer's
+charge.charged_to          # => "Mastercard (**** **** **** 6787)"
+charge.amount_charged_back # => 0 (subunits taken back through chargebacks)
+```
+
+Pay's receipt email is sent once, when the charge is first created (`Pay.emails.receipt`).
+
+```ruby
+charge.refund!                                # refund what is left
+charge.refund!(5_00, description: "Goodwill") # partial refund, in subunits
+```
+
+`refund!` refuses to refund more than `amount - amount_refunded`, asks Mollie for the refund,
+syncs the charge from Mollie and sends Pay's refund email (`Pay.emails.refund`). It returns the
+Mollie refund. Mollie finishes refunds later, so `amount_refunded` follows Mollie: the payment's
+webhooks sync it again as the refund and any chargebacks progress. `capture` and `authorize` raise
+`Pay::NotSupportedError`.
+
 ## How pay-mollie plugs into Pay
 
 Pay has no plugin API for processors. pay-mollie is a Rails engine that:

@@ -1,0 +1,17 @@
+{
+  "resource": "refund",
+  "id": "re_4qqhO89gsT",
+  "mode": "test",
+  "amount": {"value": "19.99", "currency": "EUR"},
+  "status": "pending",
+  "createdAt": "2026-12-14T09:00:00+00:00",
+  "description": "Refund",
+  "metadata": null,
+  "paymentId": "tr_7UhSN1zuXS",
+  "settlementAmount": {"value": "-19.99", "currency": "EUR"},
+  "_links": {
+    "self": {"href": "https://api.mollie.com/v2/payments/tr_7UhSN1zuXS/refunds/re_4qqhO89gsT", "type": "application/hal+json"},
+    "payment": {"href": "https://api.mollie.com/v2/payments/tr_7UhSN1zuXS", "type": "application/hal+json"},
+    "documentation": {"href": "https://docs.mollie.com/reference/create-refund", "type": "text/html"}
+  }
+}
