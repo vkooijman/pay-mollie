@@ -72,7 +72,7 @@ class Pay::Mollie::CustomerSubscriptionsTest < ActiveSupport::TestCase
   end
 
   test "subscribe uses the first valid mandate at Mollie when there is no default payment method" do
-    mandates = stub_mollie(:get, "customers/cst_8wmqcHMN4U/mandates", query: {limit: "250"}, fixture: :mandates_list)
+    mandates = stub_mollie(:get, "customers/cst_8wmqcHMN4U/mandates", query: {limit: "250"}, fixture: :mandates_list_with_invalid)
     stub_subscribe
 
     @pay_customer.subscribe(name: "team", plan: "basic_monthly", start_date: Date.new(2027, 1, 12))
@@ -87,7 +87,7 @@ class Pay::Mollie::CustomerSubscriptionsTest < ActiveSupport::TestCase
 
   test "subscribe makes the description unique when a live subscription already uses it" do
     @pay_customer.payment_methods.create!(processor_id: "mdt_h3gAaD5zP", default: true)
-    stub_subscribe(list: mollie_json(:subscriptions_list))
+    stub_subscribe(list: mollie_json(:subscriptions_list_with_canceled))
 
     @pay_customer.subscribe(plan: "basic_monthly")
 
@@ -95,7 +95,7 @@ class Pay::Mollie::CustomerSubscriptionsTest < ActiveSupport::TestCase
   end
 
   test "subscribe without a valid mandate raises an error pointing to checkout" do
-    list = mollie_json(:mandates_list)
+    list = mollie_json(:mandates_list_with_invalid)
     list["_embedded"]["mandates"] = list["_embedded"]["mandates"].first(1) # only the invalid one
     stub_mollie(:get, "customers/cst_8wmqcHMN4U/mandates", query: {limit: "250"}, response: list)
 
@@ -172,7 +172,7 @@ class Pay::Mollie::CustomerSubscriptionsTest < ActiveSupport::TestCase
   # == sync_subscriptions
 
   test "sync_subscriptions syncs every Mollie subscription of the customer" do
-    stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, fixture: :subscriptions_list)
+    stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, fixture: :subscriptions_list_with_canceled)
 
     subscriptions = @pay_customer.sync_subscriptions
 
@@ -185,10 +185,10 @@ class Pay::Mollie::CustomerSubscriptionsTest < ActiveSupport::TestCase
   end
 
   test "sync_subscriptions pages through the list" do
-    first_page = mollie_json(:subscriptions_list)
+    first_page = mollie_json(:subscriptions_list_with_canceled)
     first_page["_embedded"]["subscriptions"].pop
     first_page["_links"]["next"] = {"href" => "#{SUBSCRIPTIONS_URL}?from=sub_0ldCanceL&limit=250", "type" => "application/hal+json"}
-    second_page = mollie_json(:subscriptions_list)
+    second_page = mollie_json(:subscriptions_list_with_canceled)
     second_page["_embedded"]["subscriptions"].shift
     stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, response: first_page)
     stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {from: "sub_0ldCanceL", limit: "250"}, response: second_page)
@@ -197,7 +197,7 @@ class Pay::Mollie::CustomerSubscriptionsTest < ActiveSupport::TestCase
   end
 
   test "sync_subscriptions leaves out Mollie subscriptions that were not created through Pay" do
-    list = mollie_json(:subscriptions_list)
+    list = mollie_json(:subscriptions_list_with_canceled)
     list["_embedded"]["subscriptions"].last["metadata"] = nil
     stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, response: list)
 

@@ -385,13 +385,13 @@ class Pay::Mollie::SubscriptionTest < ActiveSupport::TestCase
   # == unique_description
 
   test "unique_description returns the base description when no live subscription uses it" do
-    stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, fixture: :subscriptions_list)
+    stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, fixture: :subscriptions_list_with_canceled)
 
     assert_equal "Basic (yearly) (default)", Pay::Mollie::Subscription.unique_description(@pay_customer, "Basic (yearly) (default)")
   end
 
   test "unique_description adds a suffix when a live subscription uses the description" do
-    stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, fixture: :subscriptions_list)
+    stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, fixture: :subscriptions_list_with_canceled)
 
     description = Pay::Mollie::Subscription.unique_description(@pay_customer, "Basic (monthly) (default)")
 
@@ -399,7 +399,7 @@ class Pay::Mollie::SubscriptionTest < ActiveSupport::TestCase
   end
 
   test "unique_description ignores canceled subscriptions and the excepted one" do
-    list = mollie_json(:subscriptions_list)
+    list = mollie_json(:subscriptions_list_with_canceled)
     list["_embedded"]["subscriptions"].first["description"] = "Something else"
     stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, response: list)
 
@@ -409,10 +409,10 @@ class Pay::Mollie::SubscriptionTest < ActiveSupport::TestCase
   end
 
   test "unique_description reads every page of subscriptions" do
-    first_page = mollie_json(:subscriptions_list)
+    first_page = mollie_json(:subscriptions_list_with_canceled)
     first_page["_embedded"]["subscriptions"] = [first_page["_embedded"]["subscriptions"].last]
     first_page["_links"]["next"] = {"href" => "#{MollieTestHelpers::MOLLIE_API}/customers/cst_8wmqcHMN4U/subscriptions?from=sub_rVKGtNd6s3&limit=250", "type" => "application/hal+json"}
-    second_page = mollie_json(:subscriptions_list)
+    second_page = mollie_json(:subscriptions_list_with_canceled)
     second_page["_embedded"]["subscriptions"] = [second_page["_embedded"]["subscriptions"].first]
     stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"}, response: first_page)
     next_page = stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {from: "sub_rVKGtNd6s3", limit: "250"}, response: second_page)

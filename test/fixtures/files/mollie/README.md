@@ -14,8 +14,8 @@ customer `cst_8wmqcHMN4U` paid first payment `tr_7UhSN1zuXS` by card, which crea
 | mandate.json | Valid card mandate |
 | subscription.json | Active monthly subscription |
 | subscription_canceled.json | The same subscription after it was canceled (`canceledAt`, no `nextPaymentDate`) |
-| subscriptions_list.json | One page listing the customer's subscriptions: the active one and an older canceled `sub_0ldCanceL` |
-| mandates_list.json | One page listing the customer's mandates: an invalid `mdt_1nVaL1d00`, then the valid one |
+| subscriptions_list_with_canceled.json | One page listing the customer's subscriptions: the active one and an older canceled `sub_0ldCanceL` |
+| mandates_list_with_invalid.json | One page listing the customer's mandates: an invalid `mdt_1nVaL1d00`, then the valid one |
 
 Make variants in tests with overrides (`mollie_json(:payment, status: "failed")`) rather than new
 files where you can. When you need a new file, name it after the resource and the variant
