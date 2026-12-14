@@ -524,6 +524,10 @@ MOLLIE_API_KEY=test_… bin/rails test test/models/pay/mollie/customer_test.rb
 
 Cassettes never contain the key: it is filtered out, and recording with a `live_` key is refused.
 
+To try everything by hand against Mollie test mode, the dummy app has demo pages and a
+`test/dummy/bin/dev` script that starts them behind a cloudflared tunnel; see
+[docs/development.md](docs/development.md).
+
 ## License
 
 MIT

@@ -1,0 +1,101 @@
+<h1>Billing</h1>
+<p class="muted">
+  Mollie customer <code><%= pay_customer.processor_id || "not created yet" %></code>.
+  Webhooks update this page; reload to see them.
+</p>
+<div class="actions">
+  <%= button_to "Update card", update_card_billing_path %>
+  <%= button_to "Sync from Mollie", sync_billing_path %>
+  <%= button_to "Run reconciliation job", reconcile_billing_path %>
+</div>
+
+<h2>Subscriptions</h2>
+<% if @subscriptions.none? %>
+  <p class="muted">None. <%= link_to "Subscribe", root_path %>.</p>
+<% else %>
+  <table>
+    <tr><th>Subscription</th><th>Status</th><th>Period</th><th>Data</th><th>Actions</th></tr>
+    <% @subscriptions.each do |subscription| %>
+      <tr>
+        <td>
+          <code><%= subscription.processor_id %></code><br>
+          <%= subscription.name %>: <code><%= subscription.processor_plan %></code> × <%= subscription.quantity %>
+        </td>
+        <td>
+          <span class="status"><%= subscription.status %></span>
+          <% if subscription.on_grace_period? %><br><span class="muted">grace period</span><% end %>
+          <% if subscription.ends_at %><br><span class="muted">ends <%= subscription.ends_at %></span><% end %>
+        </td>
+        <td class="muted"><%= subscription.current_period_start&.to_date %> → <%= subscription.current_period_end&.to_date %></td>
+        <td class="muted"><code><%= subscription.data.to_h.except("metadata").to_json %></code></td>
+        <td>
+          <div class="actions">
+            <% if subscription.active? || subscription.past_due? %>
+              <% if subscription.on_grace_period? %>
+                <%= button_to "Resume", resume_subscription_path(subscription) %>
+              <% else %>
+                <%= button_to "Cancel", cancel_subscription_path(subscription) %>
+              <% end %>
+              <%= button_to "Cancel now", cancel_now_subscription_path(subscription) %>
+              <%= form_with url: swap_subscription_path(subscription) do |f| %>
+                <%= f.select :plan, DUMMY_PLANS.keys - [subscription.processor_plan] %>
+                <button>Swap</button>
+              <% end %>
+              <%= form_with url: change_quantity_subscription_path(subscription) do |f| %>
+                <%= f.number_field :quantity, value: subscription.quantity, min: 1 %>
+                <button>Change quantity</button>
+              <% end %>
+            <% end %>
+            <%= button_to "Sync", sync_subscription_path(subscription) %>
+          </div>
+        </td>
+      </tr>
+    <% end %>
+  </table>
+<% end %>
+
+<h2>Payment methods</h2>
+<% if @payment_methods.none? %>
+  <p class="muted">None yet: the first checkout or a card update creates a Mollie mandate.</p>
+<% else %>
+  <table>
+    <tr><th>Mandate</th><th>Card</th><th>Mandate status</th><th></th></tr>
+    <% @payment_methods.each do |payment_method| %>
+      <tr>
+        <td><code><%= payment_method.processor_id %></code><%= " (default)" if payment_method.default? %></td>
+        <td><%= [payment_method.brand, payment_method.last4 && "•••• #{payment_method.last4}", payment_method.exp_month && "#{payment_method.exp_month}/#{payment_method.exp_year}"].compact.join(" · ") %></td>
+        <td><%= payment_method.data.to_h["mandate_status"] %></td>
+        <td><%= button_to "Make default", make_default_payment_method_path(payment_method) unless payment_method.default? %></td>
+      </tr>
+    <% end %>
+  </table>
+<% end %>
+
+<h2>Charges</h2>
+<% if @charges.none? %>
+  <p class="muted">None yet.</p>
+<% else %>
+  <table>
+    <tr><th>Payment</th><th>Date</th><th>Amount</th><th>Refunded</th><th>Subscription</th><th>Refund</th></tr>
+    <% @charges.each do |charge| %>
+      <tr>
+        <td><code><%= charge.processor_id %></code></td>
+        <td class="muted"><%= charge.created_at.to_fs(:short) %></td>
+        <td><%= charge.amount_with_currency %></td>
+        <td>
+          <%= charge.amount_refunded_with_currency if charge.amount_refunded.to_i.positive? %>
+          <% if charge.data.to_h["amount_charged_back"].to_i.positive? %><br><span class="muted">charged back <%= Pay::Currency.format(charge.data["amount_charged_back"], currency: charge.currency) %></span><% end %>
+        </td>
+        <td><code><%= charge.subscription&.processor_id %></code></td>
+        <td>
+          <% if charge.amount_refunded.to_i < charge.amount %>
+            <%= form_with url: refund_charge_path(charge), class: "actions" do |f| %>
+              <%= f.text_field :amount, placeholder: "€ (empty: all)", size: 10 %>
+              <button>Refund</button>
+            <% end %>
+          <% end %>
+        </td>
+      </tr>
+    <% end %>
+  </table>
+<% end %>

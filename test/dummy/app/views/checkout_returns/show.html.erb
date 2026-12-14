@@ -1,0 +1,31 @@
+<h1>Back from Mollie</h1>
+<p class="muted">Payment <code><%= @payment_id.presence || "none" %></code>. <code>Pay.sync(params)</code> returned:</p>
+
+<% if @result.nil? %>
+  <p>Nothing: the id is missing or malformed, Mollie doesn't know it, or its customer isn't a Pay customer.</p>
+<% elsif !@owned %>
+  <p>Something that belongs to another user, so it isn't shown.</p>
+<% else %>
+  <% case @result %>
+  <% when Pay::Subscription %>
+    <p class="status">✓ Subscribed to <code><%= @result.processor_plan %></code> × <%= @result.quantity %> (<%= @result.status %>)</p>
+    <p>Next payment <%= @result.current_period_end&.to_date %>. Mollie subscription <code><%= @result.processor_id %></code>.</p>
+  <% when Pay::PaymentMethod %>
+    <p class="status">✓ Card updated: <%= [@result.brand, @result.last4].compact.join(" ") %> (<code><%= @result.processor_id %></code>) is now the default.</p>
+  <% when Pay::Charge %>
+    <p class="status">✓ Paid: <%= @result.amount_with_currency %> (<code><%= @result.processor_id %></code>)</p>
+  <% when ::Mollie::Payment %>
+    <p class="status">Payment <%= @result.status %></p>
+    <p>
+      <% if %w[open pending authorized].include?(@result.status) %>
+        Mollie hasn't finished the payment yet. The webhook completes the checkout once it's paid; reload to check.
+      <% else %>
+        Nothing was created. <%= link_to "Try again", root_path %>.
+      <% end %>
+    </p>
+  <% else %>
+    <pre><%= @result.inspect %></pre>
+  <% end %>
+<% end %>
+
+<p><%= link_to "Billing", billing_path %> · <%= link_to "Activity", activity_path %></p>

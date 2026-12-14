@@ -1,0 +1,64 @@
+#!/usr/bin/env ruby
+# Runs the dummy app's demo pages against Mollie test mode (docs/development.md):
+# starts a cloudflared quick tunnel so Mollie can reach the webhook, then the Rails server
+# with Pay::Mollie.webhook_host pointed at the tunnel. Ctrl-C stops both.
+#
+#   test/dummy/bin/dev                                      # tunnel + server on port 3000
+#   PORT=3001 test/dummy/bin/dev
+#   MOLLIE_WEBHOOK_HOST=https://you.ngrok.app test/dummy/bin/dev   # your own tunnel instead
+
+key = ENV["MOLLIE_API_KEY"].to_s
+abort "Set MOLLIE_API_KEY to a Mollie test key (test_…), for example in mise.local.toml" unless key.start_with?("test_")
+
+port = ENV.fetch("PORT", "3000")
+host = ENV["MOLLIE_WEBHOOK_HOST"].to_s.strip
+host = nil if host.empty?
+tunnel = nil
+dummy = File.expand_path("..", __dir__)
+
+if host.nil?
+  unless system("command -v cloudflared > /dev/null 2>&1")
+    abort "cloudflared isn't installed: brew install cloudflared (or set MOLLIE_WEBHOOK_HOST to your own tunnel)"
+  end
+
+  log_path = File.join(dummy, "log/cloudflared.log")
+  Dir.mkdir(File.dirname(log_path)) unless Dir.exist?(File.dirname(log_path))
+  reader, writer = IO.pipe
+  tunnel = Process.spawn("cloudflared", "tunnel", "--no-autoupdate", "--url", "http://localhost:#{port}", out: writer, err: writer)
+  writer.close
+
+  puts "Starting a cloudflared tunnel to localhost:#{port}…"
+  log = File.open(log_path, "a")
+  deadline = Time.now + 45
+  while host.nil? && Time.now < deadline && (line = reader.gets)
+    log.write(line)
+    host = line[%r{https://[a-z0-9-]+\.trycloudflare\.com}]
+  end
+  if host.nil?
+    Process.kill("TERM", tunnel)
+    abort "cloudflared didn't print a tunnel URL; see #{log_path}"
+  end
+  # Keep reading cloudflared's output so its pipe never fills up
+  Thread.new do
+    IO.copy_stream(reader, log)
+  rescue IOError
+  end
+end
+
+puts "Mollie webhooks go to #{host} (it can take a few seconds before the tunnel answers)"
+puts "Open http://localhost:#{port}"
+server = Process.spawn({"MOLLIE_WEBHOOK_HOST" => host}, File.join(dummy, "bin/rails"), "server", "-p", port, chdir: dummy)
+
+# Ctrl-C reaches the server and cloudflared too; wait for the server, then make sure the tunnel ends
+trap("INT") {}
+begin
+  Process.wait(server)
+ensure
+  if tunnel
+    begin
+      Process.kill("TERM", tunnel)
+      Process.wait(tunnel)
+    rescue Errno::ESRCH, Errno::ECHILD
+    end
+  end
+end
