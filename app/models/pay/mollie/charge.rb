@@ -5,11 +5,19 @@ module Pay
     # Only paid payments become charges: Pay treats every saved charge as money received. Refunds
     # and chargebacks keep a payment paid, so they update its charge (`amount_refunded`,
     # {#amount_charged_back}) instead of removing it.
+    #
+    # `amount_refunded` counts a refund from when it is created, as Stripe (and so Pay) does:
+    # every refund that hasn't failed or been canceled, also while Mollie still has it queued or
+    # pending. Mollie's own `amountRefunded` only counts refunds it has processed, which in test
+    # mode can take a while. See {.refunded_amount}.
     class Charge < Pay::Charge
       extend Pay::Sync
 
       # Mollie payment methods stored under Pay's name for them; others keep Mollie's name.
       PAYMENT_METHOD_TYPES = {"creditcard" => "card"}.freeze
+
+      # Refund statuses that count towards `amount_refunded`: all but `failed` and `canceled`
+      COUNTED_REFUND_STATUSES = %w[queued pending processing refunded].freeze
 
       # @!attribute [rw] amount_charged_back
       #   The amount taken back through chargebacks, in subunits (0 when there are none).
@@ -28,12 +36,13 @@ module Pay
       # most once), never on a later sync, so syncing a payment again is safe.
       #
       # @param payment_id [String] the Mollie payment id (`tr_…`)
-      # @param object [::Mollie::Payment, nil] the payment, when the caller has already fetched it
+      # @param object [::Mollie::Payment, nil] the payment, when the caller has already fetched it;
+      #   fetch it with `embed: "refunds"` so that refunds Mollie hasn't processed yet count
       # @return [Pay::Mollie::Charge, nil]
       # @raise [Pay::Mollie::Error] when fetching the payment fails
       def self.sync(payment_id, object: nil)
         sync_with_retries do
-          payment = object || ::Mollie::Payment.get(payment_id)
+          payment = object || ::Mollie::Payment.get(payment_id, embed: "refunds")
           return if payment.paid_at.blank?
 
           amount = Amount.to_subunits(payment.amount).to_i
@@ -44,7 +53,7 @@ module Pay
           payment_method_type = PAYMENT_METHOD_TYPES.fetch(payment.method.to_s, payment.method)
           attrs = {
             amount: amount,
-            amount_refunded: Amount.to_subunits(payment.amount_refunded).to_i,
+            amount_refunded: refunded_amount(payment),
             amount_charged_back: Amount.to_subunits(payment.amount_charged_back).to_i,
             created_at: payment.paid_at,
             currency: payment.amount.currency.to_s.downcase,
@@ -69,6 +78,23 @@ module Pay
         end
       rescue ::Mollie::Exception => e
         raise Pay::Mollie::Error, e
+      end
+
+      # The refunded amount of a payment in subunits, as Stripe counts it: the refunds embedded in
+      # the payment (`embed: "refunds"`) whose status is one of {COUNTED_REFUND_STATUSES}, or
+      # Mollie's `amountRefunded` when that is more or no refunds are embedded.
+      #
+      # @param payment [::Mollie::Payment]
+      # @return [Integer]
+      def self.refunded_amount(payment)
+        processed = Amount.to_subunits(payment.amount_refunded).to_i
+        embedded = payment.attributes.dig("_embedded", "refunds")
+        return processed if embedded.nil?
+
+        counted = embedded.map { |attributes| ::Mollie::Refund.new(attributes) }
+          .select { |refund| COUNTED_REFUND_STATUSES.include?(refund.status) }
+          .sum { |refund| Amount.to_subunits(refund.amount).to_i }
+        [counted, processed].max
       end
 
       # The Pay subscription a payment belongs to; only one of this customer's.
@@ -98,7 +124,7 @@ module Pay
       # @return [::Mollie::Payment]
       # @raise [Pay::Mollie::Error]
       def api_record
-        ::Mollie::Payment.get(processor_id)
+        ::Mollie::Payment.get(processor_id, embed: "refunds")
       rescue ::Mollie::Exception => e
         raise Pay::Mollie::Error, e
       end
@@ -106,12 +132,11 @@ module Pay
       # Refunds the payment, fully or partly, and sends Pay's refund email when
       # `Pay.send_email?(:refund, charge)`.
       #
-      # Mollie finishes refunds later, so `amount_refunded` isn't added to locally: the charge is
-      # synced from Mollie right after, and again by the payment's webhooks as the refund progresses.
+      # The charge is synced from Mollie right after, so `amount_refunded` includes the new refund
+      # (see {.refunded_amount}); the payment's webhooks sync it again as the refund progresses,
+      # and leave it out again if Mollie fails or cancels it.
       #
-      # What is left to refund comes from Mollie's `amountRemaining`, fetched first: unlike
-      # `amount_refunded` (Mollie's `amountRefunded`, refunds it has processed) it also leaves out
-      # refunds that are still pending.
+      # What is left to refund comes from Mollie's `amountRemaining`, fetched first.
       #
       # @example
       #   charge.refund!                                 # everything not refunded yet

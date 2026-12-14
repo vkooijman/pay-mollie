@@ -134,7 +134,7 @@ Then it fires events you can subscribe to with Pay's webhook API. The payload is
 | Event | When |
 | --- | --- |
 | `mollie.payment.open`, `.pending`, `.paid`, `.failed`, `.expired`, `.canceled` | On every notification, for the payment's current status |
-| `mollie.payment.refunded` | The refunded amount differs from the Pay charge's `amount_refunded` (or the payment has a refund and no Pay charge yet) |
+| `mollie.payment.refunded` | The refunded amount (refunds that haven't failed or been canceled) differs from the Pay charge's `amount_refunded` (or the payment has a refund and no Pay charge yet). A refund made with `refund!` is already counted, so its webhooks don't fire it again. |
 | `mollie.payment.charged_back` | The charged-back amount differs from the Pay charge's (or the payment has a chargeback and no Pay charge yet) |
 | `mollie.subscription.past_due` | A renewal payment failed. Fired once per failed payment, with the **Pay subscription** as payload (synced; it may already be `canceled` when Mollie gave up) |
 
@@ -184,11 +184,16 @@ charge.refund!                                # refund what is left
 charge.refund!(5_00, description: "Goodwill") # partial refund, in subunits
 ```
 
-`refund!` refuses to refund more than Mollie's `amountRemaining` (which, unlike
-`amount_refunded`, leaves out refunds still pending), asks Mollie for the refund,
+`refund!` refuses to refund more than Mollie's `amountRemaining`, asks Mollie for the refund,
 syncs the charge from Mollie and sends Pay's refund email (`Pay.emails.refund`). It returns the
-Mollie refund. Mollie finishes refunds later, so `amount_refunded` follows Mollie: the payment's
-webhooks sync it again as the refund and any chargebacks progress. `capture` and `authorize` raise
+Mollie refund.
+
+`amount_refunded` counts a refund from the moment it is created, as Stripe (and so Pay) does:
+every refund of the payment that hasn't failed or been canceled, also while Mollie still has it
+queued or pending. Mollie's own `amountRefunded` only counts refunds it has processed, which in
+test mode can take a while. The payment's webhooks sync the charge again as refunds and
+chargebacks progress, so a refund Mollie fails or cancels stops counting. Refunds made in the
+Mollie dashboard count once their webhook arrives. `capture` and `authorize` raise
 `Pay::NotSupportedError`.
 
 ### Payment methods

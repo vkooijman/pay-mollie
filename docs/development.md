@@ -104,9 +104,10 @@ checkout lets you choose each payment's outcome. Record the run in the results t
    `Pay::Mollie::CompleteSetupCheckoutJob` if it takes longer.
 8. **Refunds.** Refund part of a charge (`0,40`), then the rest (amount left empty). Refunding the
    rest asks Mollie for its `amountRemaining`, which leaves out the first refund even while it is
-   still pending. `amount_refunded` (Mollie's `amountRefunded`) only counts refunds Mollie has
-   processed: in test mode a new refund stayed `pending` for at least several minutes (seen on
-   2026-12-14), so "Refunded" and `mollie.payment.refunded` follow once Mollie processes it.
+   still pending. "Refunded" (`amount_refunded`) counts each refund right away, as Stripe does,
+   although Mollie only counts it in `amountRefunded` once processed: in test mode a new refund
+   stayed `pending` for at least several minutes (seen on 2026-12-14). A refund made in the
+   Mollie dashboard shows up with its webhook, which also fires `mollie.payment.refunded`.
 9. **Webhook security.** A wrong token is refused:
 
    ```sh

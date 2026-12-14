@@ -33,7 +33,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   end
 
   test "sync fetches the payment when no object is given" do
-    stub = stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment)
+    stub = stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment, query: PAYMENT_WITH_REFUNDS)
 
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS")
 
@@ -52,7 +52,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   end
 
   test "sync returns nil for a fetched failed payment" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment_open, status: "failed"))
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment_open, status: "failed"), query: PAYMENT_WITH_REFUNDS)
 
     assert_nil Pay::Mollie::Charge.sync("tr_7UhSN1zuXS")
     assert_equal 0, Pay::Charge.count
@@ -100,7 +100,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   end
 
   test "sync wraps Mollie errors" do
-    stub_mollie_error(:get, "payments/tr_missing", status: 404, title: "Not Found")
+    stub_mollie_error(:get, "payments/tr_missing", status: 404, title: "Not Found", query: PAYMENT_WITH_REFUNDS)
 
     error = assert_raises(Pay::Mollie::Error) { Pay::Mollie::Charge.sync("tr_missing") }
     assert error.not_found?
@@ -211,7 +211,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
 
   test "api_record fetches the payment" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
-    stub = stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment)
+    stub = stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment, query: PAYMENT_WITH_REFUNDS)
 
     record = charge.api_record
 
@@ -222,9 +222,39 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
 
   test "api_record wraps Mollie errors" do
     charge = @pay_customer.charges.create!(processor_id: "tr_gone", amount: 19_99, currency: "eur")
-    stub_mollie_error(:get, "payments/tr_gone", status: 404, title: "Not Found")
+    stub_mollie_error(:get, "payments/tr_gone", status: 404, title: "Not Found", query: PAYMENT_WITH_REFUNDS)
 
     assert_raises(Pay::Mollie::Error) { charge.api_record }
+  end
+
+  # == refunded amount
+
+  test "sync counts refunds from when they are created, as Stripe does, but not failed or canceled ones" do
+    refunds = {"pending" => "5.00", "refunded" => "2.00", "queued" => "0.50", "processing" => "0.25", "failed" => "3.00", "canceled" => "1.00"}
+      .map { |status, value| mollie_json(:refund, id: "re_#{status}", status: status, amount: {value: value, currency: "EUR"}) }
+
+    charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment_with_refunds(refunds, amountRefunded: {value: "2.00", currency: "EUR"}))
+
+    assert_equal 7_75, charge.amount_refunded
+    assert charge.partial_refund?
+  end
+
+  test "sync takes Mollie's amountRefunded when no refunds are embedded, or when it is more" do
+    charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment(amountRefunded: {value: "4.00", currency: "EUR"}))
+    assert_equal 4_00, charge.amount_refunded
+
+    charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment_with_refunds([], amountRefunded: {value: "6.00", currency: "EUR"}))
+    assert_equal 6_00, charge.amount_refunded
+  end
+
+  test "a failed refund stops counting at the next sync" do
+    pending = [mollie_json(:refund, status: "pending", amount: {value: "5.00", currency: "EUR"})]
+    charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment_with_refunds(pending))
+    assert_equal 5_00, charge.amount_refunded
+
+    failed = [mollie_json(:refund, status: "failed", amount: {value: "5.00", currency: "EUR"})]
+    Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment_with_refunds(failed))
+    assert_equal 0, charge.reload.amount_refunded
   end
 
   # == refund!
@@ -273,6 +303,20 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
 
     assert_requested refund_stub
     assert charge.full_refund?
+  end
+
+  test "refund! counts the new refund while Mollie still has it pending" do
+    charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
+    stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds", fixture: :refund)
+    pending = {"_embedded" => {"refunds" => [mollie_json(:refund, amount: {value: "0.40", currency: "EUR"}, status: "pending")]}}
+    stub_request(:get, "#{MOLLIE_API}/payments/tr_7UhSN1zuXS").with(query: PAYMENT_WITH_REFUNDS)
+      .to_return(mollie_response(mollie_json(:payment)))
+      .then.to_return(mollie_response(mollie_json(:payment, amountRemaining: {value: "19.59", currency: "EUR"}).merge(pending)))
+
+    charge.refund!(40)
+
+    assert_equal 40, charge.amount_refunded
+    assert charge.partial_refund?
   end
 
   test "refund! leaves out refunds Mollie hasn't processed yet" do
@@ -325,7 +369,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   test "refund! still returns the refund when the sync afterwards fails" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
     stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds", fixture: :refund)
-    stub_request(:get, "#{MOLLIE_API}/payments/tr_7UhSN1zuXS")
+    stub_request(:get, "#{MOLLIE_API}/payments/tr_7UhSN1zuXS").with(query: PAYMENT_WITH_REFUNDS)
       .to_return(mollie_response(mollie_json(:payment)))
       .then.to_return(status: 503, body: {status: 503, title: "Service Unavailable", detail: "Down"}.to_json, headers: {"Content-Type" => "application/hal+json"})
 
@@ -364,9 +408,15 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   # Stubs GET payment: `before` is what refund! checks (amountRemaining), `after` what the sync
   # after the refund sees; each overrides payment.json
   def stub_payment_before_and_after_refund(before: {}, after: before)
-    stub_request(:get, "#{MOLLIE_API}/payments/tr_7UhSN1zuXS")
+    stub_request(:get, "#{MOLLIE_API}/payments/tr_7UhSN1zuXS").with(query: PAYMENT_WITH_REFUNDS)
       .to_return(mollie_response(mollie_json(:payment, **before)))
       .then.to_return(mollie_response(mollie_json(:payment, **after)))
+  end
+
+  # The paid payment fixture with these refunds embedded (as fetched with embed: "refunds")
+  def payment_with_refunds(refunds, **overrides)
+    json = mollie_json(:payment, **overrides).merge("_embedded" => {"refunds" => refunds})
+    ::Mollie::Payment.new(::Mollie::Util.nested_underscore_keys(json))
   end
 
   def mollie_response(json)

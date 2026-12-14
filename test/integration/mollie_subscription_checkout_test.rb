@@ -14,7 +14,7 @@ class MollieSubscriptionCheckoutTest < ActiveSupport::TestCase
 
   test "the paid webhook creates the subscription and the return finds it" do
     stub_webhook_payment(mollie_json(:payment))
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment)
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment, query: PAYMENT_WITH_REFUNDS)
 
     deliver_webhook
     subscription = @pay_customer.subscriptions.sole
@@ -27,7 +27,7 @@ class MollieSubscriptionCheckoutTest < ActiveSupport::TestCase
 
   test "the return creates the subscription and the late webhook doesn't create another" do
     stub_webhook_payment(mollie_json(:payment))
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment)
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment, query: PAYMENT_WITH_REFUNDS)
 
     subscription = Pay.sync(mollie_payment_id: "tr_7UhSN1zuXS")
     deliver_webhook

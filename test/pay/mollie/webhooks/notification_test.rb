@@ -221,6 +221,22 @@ class Pay::Mollie::Webhooks::NotificationTest < ActiveSupport::TestCase
     assert_equal 1, events.size
   end
 
+  test "fires refunded for a new pending refund, and not again when Mollie processes it" do
+    charge = create_charge(amount_refunded: 0)
+    pending = {"_embedded" => {"refunds" => [mollie_json(:refund, amount: {value: "5.00", currency: "EUR"}, status: "pending")]}}
+    stub_mollie(:get, "payments/#{FIRST_PAYMENT}", response: mollie_json(:payment).merge(pending), query: {embed: "refunds,chargebacks"})
+
+    events = capture_events("mollie.payment.refunded") { record_webhook_hooks { @notification.call({"id" => FIRST_PAYMENT}) } }
+    assert_equal 1, events.size
+
+    charge.update!(amount_refunded: 5_00)
+    processed = {"_embedded" => {"refunds" => [mollie_json(:refund, amount: {value: "5.00", currency: "EUR"}, status: "refunded")]}}
+    stub_mollie(:get, "payments/#{FIRST_PAYMENT}", response: mollie_json(:payment, amountRefunded: {value: "5.00", currency: "EUR"}).merge(processed), query: {embed: "refunds,chargebacks"})
+
+    events = capture_events("mollie.payment.refunded") { record_webhook_hooks { @notification.call({"id" => FIRST_PAYMENT}) } }
+    assert_empty events
+  end
+
   test "fires no refunded event for a payment without refunds" do
     stub_payment(:payment)
     events = capture_events("mollie.payment.refunded") { record_webhook_hooks { @notification.call({"id" => FIRST_PAYMENT}) } }

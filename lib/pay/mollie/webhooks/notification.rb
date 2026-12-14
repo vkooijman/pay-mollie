@@ -13,9 +13,11 @@ module Pay
       #   payment that is still `paid`.
       # - `mollie.payment.refunded` when the refunded amount changed, and
       #   `mollie.payment.charged_back` when the charged-back amount changed. "Changed" means
-      #   Mollie's `amount_refunded` / `amount_charged_back` differs from the local Pay charge's
-      #   `amount_refunded` / `data["amount_charged_back"]`, read before the charge is synced.
-      #   Without a local charge, any amount above zero counts as a change.
+      #   the payment's refunded amount ({Pay::Mollie::Charge.refunded_amount}: refunds that
+      #   haven't failed or been canceled) / Mollie's `amount_charged_back` differs from the local
+      #   Pay charge's `amount_refunded` / `data["amount_charged_back"]`, read before the charge is
+      #   synced. Without a local charge, any amount above zero counts as a change. A refund made
+      #   with `refund!` is already counted locally, so its webhooks don't fire it again.
       # - `mollie.subscription.past_due`, fired by {Pay::Mollie.handle_failed_payment} with the Pay
       #   subscription, once per failed renewal payment.
       #
@@ -49,7 +51,7 @@ module Pay
           payment = fetch_payment(id)
           # Compared before the charge is synced, which updates the local amounts
           charge = Pay::Charge.find_by_processor_and_id("mollie", payment.id)
-          refunded = amount_changed?(payment.amount_refunded, charge&.amount_refunded)
+          refunded = Pay::Mollie::Charge.refunded_amount(payment) != charge&.amount_refunded.to_i
           charged_back = amount_changed?(payment.amount_charged_back, charge&.data&.dig("amount_charged_back"))
 
           sync(payment)

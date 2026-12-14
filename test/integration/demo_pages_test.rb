@@ -56,7 +56,7 @@ class DemoPagesTest < ActionDispatch::IntegrationTest
   end
 
   test "refund amounts take a decimal comma or point" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment)
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment, query: PAYMENT_WITH_REFUNDS)
     refunds = stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds", fixture: :refund)
     post session_path, params: {email: "demo@example.com"}
     charge = @pay_customer.charges.sole

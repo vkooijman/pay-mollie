@@ -70,7 +70,7 @@ module Pay
         return
       end
 
-      payment = ::Mollie::Payment.get(payment_id)
+      payment = ::Mollie::Payment.get(payment_id, embed: "refunds")
       unless payment.customer_id.present? && Pay::Customer.exists?(processor: "mollie", processor_id: payment.customer_id)
         Rails.logger.info "[Pay] Ignoring Mollie return for #{payment_id}: its customer isn't a Pay customer"
         return
