@@ -1,0 +1,44 @@
+{
+  "resource": "payment",
+  "id": "tr_7UhSN1zuXS",
+  "mode": "test",
+  "createdAt": "2026-12-12T10:00:00+00:00",
+  "amount": {"value": "19.99", "currency": "EUR"},
+  "description": "Basic (monthly)",
+  "method": "creditcard",
+  "metadata": {
+    "pay_checkout": "subscription",
+    "pay_name": "default",
+    "pay_plan": "basic_monthly",
+    "pay_quantity": 1
+  },
+  "status": "paid",
+  "paidAt": "2026-12-12T10:01:30+00:00",
+  "amountRefunded": {"value": "0.00", "currency": "EUR"},
+  "amountRemaining": {"value": "19.99", "currency": "EUR"},
+  "locale": "nl_NL",
+  "countryCode": "NL",
+  "profileId": "pfl_QkEhN94Ba",
+  "sequenceType": "first",
+  "redirectUrl": "https://example.com/?mollie_payment_id=tr_7UhSN1zuXS",
+  "webhookUrl": "https://example.com/pay/webhooks/mollie?token=test_webhook_token",
+  "customerId": "cst_8wmqcHMN4U",
+  "mandateId": "mdt_h3gAaD5zP",
+  "settlementAmount": {"value": "19.99", "currency": "EUR"},
+  "details": {
+    "cardNumber": "6787",
+    "cardHolder": "T. TEST",
+    "cardAudience": "consumer",
+    "cardLabel": "Mastercard",
+    "cardCountryCode": "NL",
+    "cardSecurity": "normal",
+    "feeRegion": "other"
+  },
+  "_links": {
+    "self": {"href": "https://api.mollie.com/v2/payments/tr_7UhSN1zuXS", "type": "application/hal+json"},
+    "dashboard": {"href": "https://www.mollie.com/dashboard/org_12345678/payments/tr_7UhSN1zuXS", "type": "text/html"},
+    "customer": {"href": "https://api.mollie.com/v2/customers/cst_8wmqcHMN4U", "type": "application/hal+json"},
+    "mandate": {"href": "https://api.mollie.com/v2/customers/cst_8wmqcHMN4U/mandates/mdt_h3gAaD5zP", "type": "application/hal+json"},
+    "documentation": {"href": "https://docs.mollie.com/reference/get-payment", "type": "text/html"}
+  }
+}

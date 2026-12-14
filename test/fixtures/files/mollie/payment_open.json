@@ -1,0 +1,30 @@
+{
+  "resource": "payment",
+  "id": "tr_7UhSN1zuXS",
+  "mode": "test",
+  "createdAt": "2026-12-12T10:00:00+00:00",
+  "amount": {"value": "19.99", "currency": "EUR"},
+  "description": "Basic (monthly)",
+  "method": "creditcard",
+  "metadata": {
+    "pay_checkout": "subscription",
+    "pay_name": "default",
+    "pay_plan": "basic_monthly",
+    "pay_quantity": 1
+  },
+  "status": "open",
+  "isCancelable": false,
+  "expiresAt": "2026-12-12T10:15:00+00:00",
+  "locale": "nl_NL",
+  "profileId": "pfl_QkEhN94Ba",
+  "sequenceType": "first",
+  "redirectUrl": "https://example.com/",
+  "webhookUrl": "https://example.com/pay/webhooks/mollie?token=test_webhook_token",
+  "customerId": "cst_8wmqcHMN4U",
+  "_links": {
+    "self": {"href": "https://api.mollie.com/v2/payments/tr_7UhSN1zuXS", "type": "application/hal+json"},
+    "checkout": {"href": "https://www.mollie.com/checkout/select-method/7UhSN1zuXS", "type": "text/html"},
+    "dashboard": {"href": "https://www.mollie.com/dashboard/org_12345678/payments/tr_7UhSN1zuXS", "type": "text/html"},
+    "documentation": {"href": "https://docs.mollie.com/reference/create-payment", "type": "text/html"}
+  }
+}
