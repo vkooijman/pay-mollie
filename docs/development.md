@@ -98,7 +98,10 @@ checkout lets you choose each payment's outcome. Record the run in the results t
    2026-12-14; pay-mollie PATCHes it back should that ever change.) The current period keeps
    its start: a daily period swapped to monthly still shows today → tomorrow.
 7. **Update card.** Billing → Update card, pay the €0.00 setup checkout with another card. The new
-   mandate becomes the default and the subscriptions are moved to it.
+   mandate becomes the default and the subscriptions are moved to it. Mollie can report the
+   payment paid a moment before the new mandate is `valid` (seen on 2026-12-14: still `pending`
+   when the customer returned, valid within a second); pay-mollie waits for it, and finishes in
+   `Pay::Mollie::CompleteSetupCheckoutJob` if it takes longer.
 8. **Refunds.** Refund part of a charge, then the rest. `amount_refunded` follows through the
    webhook (Activity shows `mollie.payment.refunded`).
 9. **Webhook security.** A wrong token is refused:

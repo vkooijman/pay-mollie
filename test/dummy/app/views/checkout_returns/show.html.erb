@@ -17,7 +17,9 @@
   <% when ::Mollie::Payment %>
     <p class="status">Payment <%= @result.status %></p>
     <p>
-      <% if %w[open pending authorized].include?(@result.status) %>
+      <% if @result.status == "paid" %>
+        Paid, still being processed (for a card update: Mollie hasn't activated the new mandate yet). Reload in a moment.
+      <% elsif %w[open pending authorized].include?(@result.status) %>
         Mollie hasn't finished the payment yet. The webhook completes the checkout once it's paid; reload to check.
       <% else %>
         Nothing was created. <%= link_to "Try again", root_path %>.

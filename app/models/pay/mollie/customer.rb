@@ -409,17 +409,38 @@ module Pay
       # When the customer has meanwhile chosen a card whose mandate is newer than this one (a late
       # webhook of an older setup checkout), the new card is synced but not made the default.
       #
+      # Mollie can report the payment `paid` a moment before its mandate turns from `pending` to
+      # `valid`, and refuses to move subscriptions to a pending mandate. A pending mandate is
+      # fetched again for up to {Pay::Mollie::CompleteSetupCheckoutJob.mandate_wait} seconds; when
+      # it is still pending, {Pay::Mollie::CompleteSetupCheckoutJob} finishes the checkout later
+      # and this returns nil.
+      #
       # @api private
       # @param payment [::Mollie::Payment] the setup checkout's first payment
+      # @param defer [Boolean] whether to hand a still pending mandate over to
+      #   {Pay::Mollie::CompleteSetupCheckoutJob} (false: raise, as that job does to retry)
       # @return [Pay::Mollie::PaymentMethod, nil] the new payment method; nil when the payment isn't
-      #   paid, has no mandate, belongs to another customer or the mandate is invalid
+      #   paid, has no mandate, belongs to another customer, the mandate is invalid or the mandate
+      #   is still pending (finished later)
       # @raise [Pay::Mollie::Error]
-      def complete_setup_checkout(payment)
+      # @raise [Pay::Mollie::CompleteSetupCheckoutJob::MandatePending] with `defer: false`, while
+      #   the mandate is pending
+      def complete_setup_checkout(payment, defer: true)
         return unless payment.paid? && payment.mandate_id.present?
         return unless processor_id? && payment.customer_id == processor_id
 
         payment_method = Pay::Mollie::PaymentMethod.sync(payment.mandate_id, customer_id: processor_id, customer: self)
+        payment_method = await_valid_mandate(payment_method) if payment_method && !payment_method.mandate_valid?
         return if payment_method.nil?
+
+        unless payment_method.mandate_valid?
+          message = "Mandate #{payment_method.processor_id} of setup checkout #{payment.id} is still #{payment_method.mandate_status.inspect}"
+          raise Pay::Mollie::CompleteSetupCheckoutJob::MandatePending, message unless defer
+
+          Rails.logger.info "[Pay] #{message}; finishing the checkout in the background"
+          Pay::Mollie::CompleteSetupCheckoutJob.set(wait: Pay::Mollie::CompleteSetupCheckoutJob::RETRY_WAIT).perform_later(payment.id)
+          return
+        end
 
         chosen = payment_methods.find_by(processor_id: mollie_default_mandate_id) if mollie_default_mandate_id.present?
         if chosen && chosen != payment_method && chosen.mandate_created_time > payment_method.mandate_created_time
@@ -428,6 +449,20 @@ module Pay
         end
 
         payment_method.make_default!
+      end
+
+      # Fetches a pending mandate again every half second, for up to
+      # {Pay::Mollie::CompleteSetupCheckoutJob.mandate_wait} seconds or until it isn't pending.
+      #
+      # @return [Pay::Mollie::PaymentMethod, nil] the synced payment method; nil once the mandate is invalid
+      private def await_valid_mandate(payment_method)
+        (Pay::Mollie::CompleteSetupCheckoutJob.mandate_wait / 0.5).ceil.times do
+          break if payment_method.nil? || payment_method.mandate_valid?
+
+          sleep 0.5
+          payment_method = Pay::Mollie::PaymentMethod.sync(payment_method.processor_id, customer_id: processor_id, customer: self)
+        end
+        payment_method
       end
 
       # The currency of the customer's newest renewing (active, trialing or past due) subscription:

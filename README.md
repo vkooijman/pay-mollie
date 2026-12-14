@@ -253,6 +253,13 @@ end
   moves every active Mollie subscription of the customer to the new mandate. Doing it twice
   changes nothing. If the customer chose an even newer card in the meantime, that card stays the
   default.
+- **A mandate that isn't valid yet:** Mollie can report the payment paid a moment before the new
+  mandate turns from `pending` to `valid`, and won't move subscriptions to a pending mandate.
+  pay-mollie then fetches the mandate again for up to
+  `Pay::Mollie::CompleteSetupCheckoutJob.mandate_wait` seconds (default 5); if it is still pending,
+  `Pay.sync(params)` returns the paid `::Mollie::Payment` (show "processing") and
+  `Pay::Mollie::CompleteSetupCheckoutJob` finishes the update in the background. Run an Active Job
+  backend for it.
 - **No charge:** the €0.00 payment does not become a `Pay::Charge`.
 - **Past due subscriptions** keep their status. Mollie retries a failed renewal on the
   subscription's mandate, which is now the new card; when a retry is paid, the subscription
