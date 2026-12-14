@@ -12,7 +12,7 @@ for every call to Mollie.
 
 - Pay 13 (`>= 13.0, < 14`)
 - mollie-api-ruby 4.19 or later 4.x
-- Rails 8.0 or later, Ruby 3.2 or later
+- Rails 8.1 or later, Ruby 3.3 or later
 
 ## Installation
 
@@ -525,7 +525,7 @@ mollie-api-ruby error as `cause`.
 bundle install
 bin/rails db:schema:load RAILS_ENV=test   # once
 bundle exec rake                          # standard + tests
-RAILS_VERSION=8.0 bundle exec rake test   # another Rails version
+RAILS_VERSION=8.1 bundle exec rake test   # a specific Rails version
 ```
 
 Tests use WebMock and VCR cassettes recorded against Mollie test mode. Tests whose cassette is

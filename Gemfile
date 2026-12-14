@@ -2,7 +2,7 @@ source "https://rubygems.org"
 
 gemspec
 
-# CI runs a Rails x Ruby matrix through RAILS_VERSION (for example "8.0" or "8.1").
+# CI runs a Rails x Ruby matrix through RAILS_VERSION (for example "8.1").
 rails_version = ENV.fetch("RAILS_VERSION", "8.1")
 gem "rails", "~> #{rails_version}.0"
 

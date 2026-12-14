@@ -8,7 +8,7 @@ Gem::Specification.new do |spec|
   spec.summary = "Mollie payment processor for the Pay gem"
   spec.description = "Adds Mollie (https://www.mollie.com) as a payment processor to Pay (https://github.com/pay-rails/pay): subscriptions paid by card through Mollie's hosted checkout, kept in sync by webhooks."
   spec.license = "MIT"
-  spec.required_ruby_version = ">= 3.2"
+  spec.required_ruby_version = ">= 3.3"
 
   spec.metadata["homepage_uri"] = spec.homepage
   spec.metadata["source_code_uri"] = spec.homepage
@@ -21,5 +21,5 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "pay", ">= 13.0", "< 14"
   spec.add_dependency "mollie-api-ruby", "~> 4.19"
-  spec.add_dependency "rails", ">= 8.0"
+  spec.add_dependency "rails", ">= 8.1"
 end
