@@ -21,5 +21,5 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "pay", ">= 13.0", "< 14"
   spec.add_dependency "mollie-api-ruby", "~> 4.19"
-  spec.add_dependency "rails", ">= 7.1"
+  spec.add_dependency "rails", ">= 8.0"
 end

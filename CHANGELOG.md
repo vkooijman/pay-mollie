@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Requires Rails 8.0 or later (8.0 and 8.1 are tested) and Ruby 3.2 or later
 - Register Mollie as a Pay 13 processor: configuration, webhook route, Mollie customers
 - Charges: sync paid Mollie payments (card brand and last 4, subscription, refunded and charged-back amounts), receipt email on creation, `refund!`
 - `amount_refunded` counts refunds from when they are created (queued, pending, processing or refunded), as Stripe does; `refund!` checks Mollie's `amountRemaining`

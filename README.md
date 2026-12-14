@@ -12,7 +12,7 @@ for every call to Mollie.
 
 - Pay 13 (`>= 13.0, < 14`)
 - mollie-api-ruby 4.19 or later 4.x
-- Rails 7.1 or later, Ruby 3.2 or later
+- Rails 8.0 or later, Ruby 3.2 or later
 
 ## Installation
 
@@ -467,9 +467,8 @@ The Mollie subscription carries `metadata.pay_first_payment_id`. If Mollie creat
 the Pay subscription failed (the transaction rolled back), the next attempt adopts that Mollie
 subscription instead of creating a second one, so the customer is never charged twice.
 
-The row lock needs a database with row locks: PostgreSQL, MySQL, or SQLite on Rails 8 (which
-starts transactions with `BEGIN IMMEDIATE`). On Rails 7.2 with SQLite, two completions at the same
-moment can fail with `SQLite3::BusyException`; the webhook's retry then finishes the checkout.
+The lock works on PostgreSQL and MySQL (row locks) and on SQLite (Rails starts SQLite
+transactions with `BEGIN IMMEDIATE`, so writers wait for each other).
 
 The return page shows whatever `Pay.sync` returns for the payment id in the URL. pay-mollie never
 attaches a payment to another customer's records, but check that the returned subscription or
@@ -526,7 +525,7 @@ mollie-api-ruby error as `cause`.
 bundle install
 bin/rails db:schema:load RAILS_ENV=test   # once
 bundle exec rake                          # standard + tests
-RAILS_VERSION=7.2 bundle exec rake test   # another Rails version
+RAILS_VERSION=8.0 bundle exec rake test   # another Rails version
 ```
 
 Tests use WebMock and VCR cassettes recorded against Mollie test mode. Tests whose cassette is
