@@ -11,6 +11,7 @@ module Pay
   # for the classes of the mollie-api-ruby gem.
   module Mollie
     autoload :Amount, "pay/mollie/amount"
+    autoload :Checkout, "pay/mollie/checkout"
     autoload :Interval, "pay/mollie/interval"
     autoload :Plan, "pay/mollie/plan"
 
@@ -149,6 +150,46 @@ module Pay
       raise Error, "Pay::Mollie.plan_resolver returned nothing for plan #{processor_plan.inspect}" if attributes.nil?
 
       Plan.build(processor_plan, attributes, quantity: quantity)
+    end
+
+    # Finishes a paid hosted checkout: the shared entry point of the webhook dispatcher and of the
+    # return sync (`Pay.sync(params)`), whichever comes first. Safe to run twice.
+    #
+    # Does nothing unless the payment is paid, carries `metadata.pay_checkout` and belongs to a
+    # Pay customer. Otherwise hands over by `pay_checkout`:
+    # `"subscription"` → {Pay::Mollie::Customer#complete_subscription_checkout} ([pay-mollie] 7),
+    # `"setup"` → {Pay::Mollie::Customer#complete_setup_checkout} ([pay-mollie] 8).
+    #
+    # @param payment [::Mollie::Payment] a first payment created by `Customer#checkout`
+    # @return [Pay::Mollie::Subscription, Pay::Mollie::PaymentMethod, nil] what the handler returns
+    # @raise [Pay::Mollie::Error]
+    def self.complete_checkout(payment)
+      kind = payment.metadata.try(:pay_checkout).to_s
+      return unless payment.paid? && kind.present?
+
+      pay_customer = Pay::Customer.find_by(processor: "mollie", processor_id: payment.customer_id) if payment.customer_id.present?
+      return unless pay_customer
+
+      handler = {"subscription" => :complete_subscription_checkout, "setup" => :complete_setup_checkout}[kind]
+      if handler.nil? || !pay_customer.respond_to?(handler)
+        Rails.logger.info "[Pay] Not completing Mollie checkout #{payment.id}: pay_checkout #{kind.inspect} isn't handled"
+        return
+      end
+
+      pay_customer.public_send(handler, payment)
+    end
+
+    # Adds `mollie_payment_id=<payment_id>` to a URL's query, keeping what is there.
+    #
+    # @api private
+    # @param url [String]
+    # @param payment_id [String] `tr_…`
+    # @return [String]
+    def self.url_with_payment_id(url, payment_id)
+      uri = URI.parse(url)
+      query = URI.decode_www_form(uri.query.to_s).reject { |pair| pair.first == "mollie_payment_id" }
+      uri.query = URI.encode_www_form(query + [["mollie_payment_id", payment_id]])
+      uri.to_s
     end
 
     # @api private

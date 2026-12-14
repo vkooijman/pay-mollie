@@ -196,6 +196,85 @@ module Pay
 
       # == Checkout ([pay-mollie] 7: checkout and shared helpers; 8: setup mode; 10: payment mode)
       #
+
+      # Starts a Mollie hosted checkout. Redirect the customer to the returned checkout's `url`:
+      #
+      #   checkout = current_user.payment_processor.checkout(mode: :subscription, plan: "basic_monthly")
+      #   redirect_to checkout.url, allow_other_host: true, status: :see_other
+      #
+      # Mollie sends the customer back to `redirect_url` (default: the app's root URL) with
+      # `mollie_payment_id=tr_…` added, which `Pay.sync(params)` understands.
+      #
+      # @param mode [Symbol] `:subscription` (a new subscription; [pay-mollie] 7) or `:setup`
+      #   (add or replace the card; [pay-mollie] 8)
+      # @param options [Hash] passed to the mode's checkout method
+      # @return [Pay::Mollie::Checkout]
+      # @raise [Pay::NotSupportedError] for `mode: :payment` and unknown modes
+      # @raise [Pay::Mollie::Error]
+      def checkout(mode: :subscription, **options)
+        case mode.to_sym
+        when :subscription then subscription_checkout(**options)
+        when :setup then setup_checkout(**options)
+        else raise Pay::NotSupportedError, "Mollie checkout mode #{mode.inspect} isn't supported; use :subscription or :setup"
+        end
+      end
+
+      # -- Subscription checkout ([pay-mollie] 7: subscription_checkout, complete_subscription_checkout)
+      #
+      # (end of subscription checkout)
+
+      # -- Setup checkout ([pay-mollie] 8: setup_checkout, complete_setup_checkout)
+      #
+      # (end of setup checkout)
+
+      # -- Shared checkout helpers
+
+      # Creates a Mollie **first** payment for this customer (creating the Mollie customer first if
+      # needed), the kind of payment that creates a mandate when it is paid, and points its
+      # redirect URL back at the app with `mollie_payment_id=tr_…` added. Mollie doesn't add the
+      # payment id to the redirect URL itself; the URL can be changed until the payment is final.
+      #
+      # @api private
+      # @param amount [Integer] in subunits; 0 is allowed for card (a mandate without a charge)
+      # @param currency [String]
+      # @param description [String]
+      # @param metadata [Hash] must include `pay_checkout` (`"subscription"`, `"setup"`, …), which
+      #   tells {Pay::Mollie.complete_checkout} how to finish the checkout once it is paid
+      # @param redirect_url [String, nil] where Mollie sends the customer afterwards; default root_url
+      # @param cancel_url [String, nil] where Mollie sends a customer who cancels; default: Mollie
+      #   uses redirect_url
+      # @param locale [String, nil] such as `"nl_NL"`
+      # @param method [String] the Mollie payment method; v1 supports `"creditcard"`
+      # @return [Pay::Mollie::Checkout]
+      # @raise [Pay::Mollie::Error]
+      private def create_first_payment(amount:, currency:, description:, metadata:, redirect_url: nil, cancel_url: nil, locale: nil, method: "creditcard")
+        raise ArgumentError, "metadata must include pay_checkout" if metadata.stringify_keys["pay_checkout"].blank?
+
+        api_record unless processor_id?
+        redirect_url ||= root_url
+
+        payment = ::Mollie::Payment.create(
+          customer_id: processor_id,
+          sequence_type: "first",
+          method: method,
+          amount: Pay::Mollie::Amount.to_mollie(amount, currency),
+          description: description,
+          redirect_url: redirect_url,
+          cancel_url: cancel_url,
+          webhook_url: Pay::Mollie.webhook_url,
+          locale: locale,
+          metadata: metadata
+        )
+
+        urls = {redirect_url: Pay::Mollie.url_with_payment_id(redirect_url, payment.id)}
+        urls[:cancel_url] = Pay::Mollie.url_with_payment_id(cancel_url, payment.id) if cancel_url
+        updated = ::Mollie::Payment.update(payment.id, urls)
+
+        Pay::Mollie::Checkout.new(id: payment.id, url: payment.checkout_url || updated.checkout_url, payment: updated)
+      rescue ::Mollie::Exception => e
+        raise Pay::Mollie::Error, e
+      end
+
       # (end of checkout)
     end
   end
