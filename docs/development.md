@@ -1,10 +1,50 @@
-# Trying pay-mollie against Mollie test mode
+# Development
+
+See also [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Running the tests
+
+```sh
+bundle install
+bin/rails db:schema:load RAILS_ENV=test   # once
+bundle exec rake                          # standard + tests
+RAILS_VERSION=8.1 bundle exec rake test   # a specific Rails version
+```
+
+Tests use WebMock and VCR cassettes recorded against Mollie test mode. Tests whose cassette is
+missing are skipped. To record one, put a **test** key in `mise.local.toml` (git-ignored) or the
+environment and run the test:
+
+```sh
+MOLLIE_API_KEY=test_… bin/rails test test/models/pay/mollie/customer_test.rb
+```
+
+Cassettes never contain the key: it is filtered out, and recording with a `live_` key is refused.
+
+## How pay-mollie plugs into Pay
+
+Pay has no plugin API for processors. pay-mollie is a Rails engine that:
+
+- autoloads `Pay::Mollie::Customer`, `Charge`, `Subscription` and `PaymentMethod`, which Pay finds
+  by name (`set_payment_processor(:mollie)` → `Pay::Mollie::Customer`);
+- appends its webhook route to `Pay::Engine.routes` (`routes.append`), so the route is drawn with
+  Pay's own routes, wherever Pay is mounted;
+- adds `mollie` scopes and `mollie?` to `Pay::Customer`, `Pay::Charge` and `Pay::Subscription`
+  through Pay's load hooks;
+- configures mollie-api-ruby (`to_prepare`) and subscribes its webhook handlers (`after_initialize`)
+  only when `:mollie` is in `Pay.enabled_processors`. These run after your initializers, so
+  enabling Mollie in `config/initializers/pay.rb` is enough.
+
+All errors from Mollie are raised as `Pay::Mollie::Error` (a `Pay::Error`), with the original
+mollie-api-ruby error as `cause`.
+
+## Trying pay-mollie against Mollie test mode
 
 The dummy app in `test/dummy` doubles as a demo: a few plain pages that drive every part of
 pay-mollie through Mollie's **test mode**. Use it to check changes by hand, and to repeat the
 end-to-end scenarios below.
 
-## Setup
+### Setup
 
 1. A Mollie **test** API key (`test_…`, Mollie dashboard → Developers → API keys) in
    `mise.local.toml`, which git ignores:
@@ -31,7 +71,7 @@ end-to-end scenarios below.
    cd test/dummy && bin/rails db:prepare
    ```
 
-## Running
+### Running
 
 ```sh
 mise exec -- test/dummy/bin/dev      # or test/dummy/bin/dev when mise is active in your shell
@@ -47,7 +87,7 @@ stops both. Open <http://localhost:3000>: you browse locally, only Mollie uses t
 
 The webhook token is generated once and kept in `test/dummy/tmp/mollie_webhook_token`.
 
-### Pages
+#### Pages
 
 | Page | What it does |
 | --- | --- |
@@ -57,7 +97,7 @@ The webhook token is generated once and kept in `test/dummy/tmp/mollie_webhook_t
 | Billing | Subscriptions (cancel, cancel now, resume, swap, change quantity, sync), payment methods (make default, update card), charges (full or partial refund), the reconciliation job. |
 | Activity | The `mollie.*` events webhooks fired, the emails Pay sent (kept in memory, not delivered), and a form that handles a payment id as its webhook would. |
 
-### Good to know
+#### Good to know
 
 - **The tunnel address changes on every `bin/dev` run.** Mollie keeps the webhook URL a payment
   or subscription was created with, so notifications for objects from an earlier run go to an
@@ -67,7 +107,7 @@ The webhook token is generated once and kept in `test/dummy/tmp/mollie_webhook_t
 - A fresh quick tunnel can take a few seconds to answer. Mollie retries failed webhooks.
 - Emails use the `:test` delivery method: nothing leaves the machine; the Activity page shows them.
 
-## End-to-end scenarios
+### End-to-end scenarios
 
 Run these after changes to checkout, sync or webhooks, and before a release. Mollie's test
 checkout lets you choose each payment's outcome. Record the run in the results table below.
@@ -121,11 +161,12 @@ checkout lets you choose each payment's outcome. Record the run in the results t
     Billing → Run reconciliation job: the subscription keeps access until the end of its paid-through
     day (grace period, like Cancel) and is canceled after that.
 
-### Results
+#### Results
 
 | Date | Gem version | Scenarios | Result | Notes |
 | --- | --- | --- | --- | --- |
-| | 0.1.0.pre | | | |
+| 2026-12-14 | 0.1.0.pre | 1, 2, 5–10 | Passed | Fixed along the way: the period start after an interval swap, a card update whose mandate was still pending, local subscriptions keeping the old mandate, refunding the rest while a refund is pending. A subscription canceled outside the app now keeps access until its paid-through day. |
+| | 0.1.0.pre | 3, 4 | Not run yet | The first renewals are due on 2026-12-15. |
 
 Record what Mollie did that wasn't obvious (for example how changing the interval affected
 `nextPaymentDate`, or how to make a test-mode renewal fail).
