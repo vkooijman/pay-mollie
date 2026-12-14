@@ -13,6 +13,11 @@ class DemoPagesTest < ActionDispatch::IntegrationTest
     @pay_customer.payment_methods.create!(processor_id: "mdt_h3gAaD5zP", payment_method_type: "card", default: true, data: {"brand" => "Visa", "last4" => "4242"})
   end
 
+  test "a POST to the root answers 200, for the Mollie dashboard's URL check" do
+    post "/"
+    assert_response :success
+  end
+
   test "the pages ask to sign in first" do
     get billing_path
     assert_redirected_to new_session_path

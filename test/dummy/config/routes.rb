@@ -2,6 +2,8 @@
 # (docs/development.md). Pay::Engine (and with it the Mollie webhook) is mounted at /pay.
 Rails.application.routes.draw do
   root "plans#index"
+  # The Mollie dashboard checks a URL by POSTing to it when you set up a webhook there
+  post "/", to: proc { [200, {"content-type" => "text/plain"}, ["ok"]] }
 
   resource :session, only: %i[new create destroy]
   resources :checkouts, only: :create
