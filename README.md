@@ -212,6 +212,51 @@ Pay::Mollie::PaymentMethod.sync("mdt_…", customer_id: "cst_…")
   subscription still renews (an active, trialing or past due Pay subscription that isn't
   cancelled): Mollie could no longer charge it. Add another card first.
 
+### Updating a customer's card
+
+Mollie only creates a mandate through a paid first payment, so a customer adds or replaces a card
+(expired, lost, another card) on Mollie's hosted checkout. `checkout(mode: :setup)` creates a
+**€0.00** card first payment, so the customer isn't charged:
+
+```ruby
+class PaymentMethodsController < ApplicationController
+  # Send the customer to Mollie's checkout to enter the new card
+  def create
+    checkout = current_user.payment_processor.checkout(
+      mode: :setup,
+      redirect_url: completed_payment_methods_url, # Mollie adds ?mollie_payment_id=tr_…
+      cancel_url: billing_url,
+      locale: "nl_NL"
+    )
+    redirect_to checkout.url, allow_other_host: true, status: :see_other
+  end
+
+  # Mollie sends the customer back here
+  def completed
+    payment_method = Pay.sync(params) # the new Pay::Mollie::PaymentMethod once the payment is paid
+    if payment_method.is_a?(Pay::PaymentMethod)
+      redirect_to billing_path, notice: "Your card ending in #{payment_method.last4} is now used for your subscriptions."
+    else
+      redirect_to billing_path, notice: "We're processing your card. This can take a moment."
+    end
+  end
+end
+```
+
+- **Currency:** pass `currency:`; otherwise the €0.00 payment uses the currency of the customer's
+  newest active, trialing or past due subscription, else EUR. `description:` replaces the default
+  "Update payment method" shown on the checkout page.
+- **When it is paid** (on the webhook or on `Pay.sync(params)`, whichever comes first), pay-mollie
+  syncs the new mandate as a `Pay::Mollie::PaymentMethod` and calls `make_default!` on it, which
+  moves every active Mollie subscription of the customer to the new mandate. Doing it twice
+  changes nothing. If the customer chose an even newer card in the meantime, that card stays the
+  default.
+- **No charge:** the €0.00 payment does not become a `Pay::Charge`.
+- **Past due subscriptions** keep their status. Mollie retries a failed renewal on the
+  subscription's mandate, which is now the new card; when a retry is paid, the subscription
+  becomes active again (see failed renewals).
+- An abandoned or failed checkout changes nothing: the old card stays the default.
+
 ### Subscriptions
 
 A Mollie subscription can only be created for a customer with a valid mandate. For a customer

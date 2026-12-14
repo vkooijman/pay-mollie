@@ -7,3 +7,4 @@
 - Payment methods from Mollie card mandates: `PaymentMethod.sync`, `Customer#sync_payment_methods`, `make_default!` moves active subscriptions to the mandate, `detach` revokes it
 - Subscriptions: sync Mollie subscriptions into Pay (status mapping, current period, plan and quantity from metadata), `subscribe` for customers with a valid mandate, `sync_subscriptions`
 - Receive Mollie webhooks (token in the URL, payment fetched in the background), sync Pay from them, and fire `mollie.payment.*` events
+- Update a customer's card: `checkout(mode: :setup)` starts a €0.00 card checkout; once paid, the new mandate becomes the default payment method and active subscriptions move to it (no charge is recorded)
