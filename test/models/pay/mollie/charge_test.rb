@@ -129,6 +129,26 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
     assert_nil charge.subscription
   end
 
+  test "sync links a subscription checkout's first payment to the subscription it created" do
+    subscription = @pay_customer.subscriptions.create!(processor_id: "sub_rVKGtNd6s3", name: "default", processor_plan: "basic_monthly",
+      status: "active", data: {"mollie_first_payment_id" => "tr_7UhSN1zuXS"})
+
+    charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
+
+    assert_equal subscription, charge.subscription
+  end
+
+  test "sync again keeps the subscription a charge is linked to when it can't find one" do
+    subscription = @pay_customer.subscriptions.create!(processor_id: "sub_rVKGtNd6s3", name: "default", processor_plan: "basic_monthly", status: "active")
+    charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
+    charge.update!(subscription: subscription)
+
+    Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment(amountRefunded: {value: "19.99", currency: "EUR"}))
+
+    assert_equal subscription, charge.reload.subscription
+    assert_equal 19_99, charge.amount_refunded
+  end
+
   test "sync stores other payment methods under Mollie's name" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment(method: "paypal", details: nil))
 

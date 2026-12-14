@@ -123,12 +123,13 @@ module Pay
       # @param quantity [Integer] number of units (seats); the amount is the plan's amount × quantity
       # @param options [Hash]
       # @option options [Date, String] :start_date the date of the first charge (default today)
+      # @option options [String] :mandate_id the mandate to charge (default: as described above)
       # @return [Pay::Mollie::Subscription]
       # @raise [Pay::Mollie::Error] when the customer has no valid mandate, the plan is invalid or
       #   Mollie rejects the subscription
       def subscribe(name: Pay.default_product_name, plan: Pay.default_plan_name, quantity: 1, **options)
         mollie_plan = Pay::Mollie.plan_for(plan, quantity: quantity)
-        mandate_id = subscription_mandate_id
+        mandate_id = options[:mandate_id].presence || subscription_mandate_id
         raise Pay::Mollie::Error, "Customer has no valid mandate; start the subscription with checkout(mode: :subscription)" if mandate_id.blank?
 
         metadata = {pay_name: name, pay_plan: mollie_plan.processor_plan, pay_quantity: mollie_plan.quantity}
@@ -221,6 +222,118 @@ module Pay
 
       # -- Subscription checkout ([pay-mollie] 7: subscription_checkout, complete_subscription_checkout)
       #
+
+      # Starts a new subscription through Mollie's hosted checkout; `checkout(mode: :subscription)`
+      # calls it. The customer pays the first period (the plan's amount × quantity) by card in a
+      # Mollie **first** payment, which also creates the card mandate. Once that payment is paid,
+      # the webhook or the customer's return (`Pay.sync(params)`), whichever comes first, creates
+      # the Mollie subscription through {#complete_subscription_checkout}; its first renewal is
+      # one interval after the first payment.
+      #
+      # The payment's metadata (`pay_checkout: "subscription"`, `pay_name`, `pay_plan`,
+      # `pay_quantity`) carries what the subscription needs.
+      #
+      # @example
+      #   checkout = current_user.payment_processor.checkout(mode: :subscription, plan: "basic_monthly",
+      #     redirect_url: checkout_returns_url)
+      #   redirect_to checkout.url, allow_other_host: true, status: :see_other
+      #
+      # @param plan [String] the plan id, resolved with {Pay::Mollie.plan_for}
+      # @param quantity [Integer] number of units (seats)
+      # @param name [String] the name of the Pay subscription to create
+      # @param redirect_url [String, nil] where Mollie sends the customer after paying (default: the
+      #   app's root URL); `mollie_payment_id=tr_…` is added to it
+      # @param cancel_url [String, nil] where Mollie sends a customer who cancels (default: Mollie
+      #   uses `redirect_url`); `mollie_payment_id=tr_…` is added to it
+      # @param locale [String, nil] the checkout's language, such as `"nl_NL"`
+      # @param options [Hash]
+      # @option options [String] :method the Mollie payment method (default `"creditcard"`, the
+      #   only one v1 supports)
+      # @return [Pay::Mollie::Checkout] redirect the customer to its `url`
+      # @raise [Pay::Mollie::Error] when the plan is invalid or Mollie refuses the payment
+      def subscription_checkout(plan:, quantity: 1, name: Pay.default_product_name, redirect_url: nil, cancel_url: nil, locale: nil, **options)
+        mollie_plan = Pay::Mollie.plan_for(plan, quantity: quantity)
+
+        create_first_payment(
+          amount: mollie_plan.total_amount,
+          currency: mollie_plan.currency,
+          description: mollie_plan.description,
+          metadata: {pay_checkout: "subscription", pay_name: name, pay_plan: mollie_plan.processor_plan, pay_quantity: mollie_plan.quantity},
+          redirect_url: redirect_url,
+          cancel_url: cancel_url,
+          locale: locale,
+          method: options[:method].presence || "creditcard"
+        )
+      end
+
+      # Finishes a paid subscription checkout: creates the Mollie subscription on the payment's
+      # mandate and records the first payment as a charge on it. {Pay::Mollie.complete_checkout}
+      # calls it, from the webhook and from the return sync.
+      #
+      # Creates exactly one subscription per first payment, however often and however
+      # concurrently it runs: it takes a row lock on this customer and looks for the subscription
+      # whose `data["mollie_first_payment_id"]` is the payment, which it returns when found. Only
+      # otherwise does it sync the mandate as a payment method, call {#subscribe} (on the
+      # payment's mandate, with `start_date` one interval after the day the payment was paid) and
+      # record the payment id, all under the lock. The charge is synced after the lock is released.
+      #
+      # @param payment [::Mollie::Payment] a paid first payment with `pay_checkout: "subscription"`
+      #   metadata, belonging to this customer
+      # @return [Pay::Mollie::Subscription, nil] nil when the payment isn't paid
+      # @raise [ArgumentError] when the payment belongs to another Mollie customer
+      # @raise [Pay::Mollie::Error] when the plan is invalid or Mollie refuses the subscription
+      def complete_subscription_checkout(payment)
+        raise ArgumentError, "Mollie payment #{payment.id} belongs to #{payment.customer_id.inspect}, not #{processor_id.inspect}" if payment.customer_id != processor_id
+        return unless payment.paid?
+
+        metadata = payment.metadata.to_h.stringify_keys
+        name = metadata["pay_name"].presence || Pay.default_product_name
+        mollie_plan = Pay::Mollie.plan_for(metadata["pay_plan"], quantity: Integer(metadata["pay_quantity"].to_s, exception: false) || 1)
+
+        subscription = with_lock do
+          subscription_for_first_payment(payment.id) || begin
+            payment_method = Pay::Mollie::PaymentMethod.sync(payment.mandate_id, customer_id: processor_id, customer: self) if payment.mandate_id.present?
+            created = subscribe(
+              name: name,
+              plan: mollie_plan.processor_plan,
+              quantity: mollie_plan.quantity,
+              start_date: first_renewal_date(payment, mollie_plan),
+              mandate_id: payment_method&.processor_id
+            )
+            created.update!(data: created.data.to_h.merge("mollie_first_payment_id" => payment.id))
+            created
+          end
+        end
+
+        # Outside the lock's transaction: the webhook may be creating the same charge right now,
+        # and Charge.sync retries a duplicate insert, which a transaction would not survive.
+        Pay::Mollie::Charge.sync(payment.id, object: payment)
+        subscription
+      end
+
+      # The subscription a subscription checkout's first payment created, found by
+      # `data["mollie_first_payment_id"]`. Filtered in Ruby rather than with a JSON query, so it
+      # works on every database Pay supports; a customer has a handful of subscriptions.
+      #
+      # @api private
+      # @param payment_id [String] the first payment's id (`tr_…`)
+      # @return [Pay::Mollie::Subscription, nil]
+      def subscription_for_first_payment(payment_id)
+        return if payment_id.blank?
+
+        Pay::Mollie::Subscription.where(customer: self).order(:id).detect do |subscription|
+          subscription.data.to_h["mollie_first_payment_id"] == payment_id
+        end
+      end
+
+      # The first renewal: one interval after the day the first payment was paid (in `Time.zone`),
+      # so the first payment pays exactly one period even when the checkout is completed late
+      # (Mollie retries webhooks for about a day). Never in the past.
+      private def first_renewal_date(payment, mollie_plan)
+        paid_on = (payment.paid_at || Time.current).in_time_zone.to_date
+        [paid_on + mollie_plan.interval_duration, Date.current].max
+      end
+
       # (end of subscription checkout)
 
       # -- Setup checkout ([pay-mollie] 8: setup_checkout, complete_setup_checkout)

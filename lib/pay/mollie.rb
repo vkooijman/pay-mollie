@@ -15,6 +15,7 @@ module Pay
     autoload :Interval, "pay/mollie/interval"
     autoload :Plan, "pay/mollie/plan"
     require "pay/mollie/renewals" # required, not autoloaded: defines Pay::Mollie.handle_failed_payment
+    require "pay/mollie/return_sync" # Pay.sync(params) handles mollie_payment_id ([pay-mollie] 7)
 
     # Handlers for Mollie's webhooks, subscribed in {Pay::Mollie.configure_webhooks}
     module Webhooks
