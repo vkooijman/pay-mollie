@@ -82,10 +82,10 @@ module Pay
       #
       # @api private
       def self.subscription_for(payment, pay_customer, pay_charge)
-        subscription = Pay::Mollie::Subscription.find_for_payment(payment) if Pay::Mollie::Subscription.respond_to?(:find_for_payment)
+        subscription = Pay::Mollie::Subscription.find_for_payment(payment)
         subscription = nil unless subscription&.customer_id == pay_customer.id
 
-        if subscription.nil? && payment.sequence_type == ::Mollie::Payment::RECURRINGTYPE_FIRST && pay_customer.respond_to?(:subscription_for_first_payment)
+        if subscription.nil? && payment.sequence_type == ::Mollie::Payment::RECURRINGTYPE_FIRST
           subscription = pay_customer.subscription_for_first_payment(payment.id)
         end
 

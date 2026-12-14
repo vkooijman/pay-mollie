@@ -167,15 +167,6 @@ class Pay::Mollie::Webhooks::NotificationTest < ActiveSupport::TestCase
     assert_empty calls[:payment_method_sync]
   end
 
-  test "works while the methods of other issues are not defined yet" do
-    stub_payment(:payment_recurring, id: RENEWAL, status: "failed")
-
-    without_webhook_hooks do
-      events = capture_events("mollie.payment") { @notification.call({"id" => RENEWAL}) }
-      assert_equal ["mollie.payment.failed"], events.map(&:first)
-    end
-  end
-
   test "fires a named event for each payment status" do
     Pay::Mollie::Webhooks::Notification::STATUSES.each do |status|
       stub_payment(:payment, status: status)

@@ -341,18 +341,9 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
     mollie_object(::Mollie::Payment, :payment, **overrides)
   end
 
-  # Runs the block with Pay::Mollie::Subscription.find_for_payment answering through `finder`,
-  # whether or not [pay-mollie] 5 has defined it yet.
+  # Runs the block with Pay::Mollie::Subscription.find_for_payment answering through `finder`
   def with_find_for_payment(finder, &block)
-    klass = Pay::Mollie::Subscription
-    return klass.stub(:find_for_payment, finder, &block) if klass.respond_to?(:find_for_payment)
-
-    klass.define_singleton_method(:find_for_payment) { |payment| finder.call(payment) }
-    begin
-      yield
-    ensure
-      klass.singleton_class.remove_method(:find_for_payment)
-    end
+    Pay::Mollie::Subscription.stub(:find_for_payment, finder, &block)
   end
 
   def with_email_setting(name, value)

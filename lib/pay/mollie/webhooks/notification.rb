@@ -74,40 +74,35 @@ module Pay
           raise Pay::Mollie::Error, e
         end
 
-        # Routes the payment to the sync methods. Methods from other issues are called only once
-        # they exist, so this works while pay-mollie is built up.
+        # Routes the payment to the sync methods.
         def sync(payment)
-          call_if_defined(Pay::Mollie::Charge, :sync, payment.id, object: payment)
+          Pay::Mollie::Charge.sync(payment.id, object: payment)
 
           if payment.paid? && payment.metadata&.pay_checkout.present?
-            call_if_defined(Pay::Mollie, :complete_checkout, payment)
+            Pay::Mollie.complete_checkout(payment)
           end
 
           if payment.subscription_id.present?
-            call_if_defined(Pay::Mollie::Subscription, :sync, payment.subscription_id, customer_id: payment.customer_id)
+            Pay::Mollie::Subscription.sync(payment.subscription_id, customer_id: payment.customer_id)
           end
 
           # After the subscription sync: sync keeps `past_due` while a failed renewal is recorded,
           # and these handlers set or clear it (see Pay::Mollie::Renewals)
           if payment.sequence_type == ::Mollie::Payment::RECURRINGTYPE_RECURRING && subscription_payment?(payment)
             if payment.failed?
-              call_if_defined(Pay::Mollie, :handle_failed_payment, payment)
+              Pay::Mollie.handle_failed_payment(payment)
             elsif payment.paid?
-              call_if_defined(Pay::Mollie, :handle_paid_payment, payment)
+              Pay::Mollie.handle_paid_payment(payment)
             end
           end
 
           if payment.mandate_id.present? && payment.sequence_type == ::Mollie::Payment::RECURRINGTYPE_FIRST
-            call_if_defined(Pay::Mollie::PaymentMethod, :sync, payment.mandate_id, customer_id: payment.customer_id)
+            Pay::Mollie::PaymentMethod.sync(payment.mandate_id, customer_id: payment.customer_id)
           end
         end
 
         def subscription_payment?(payment)
           payment.subscription_id.present? || payment.metadata&.pay_subscription_id.present?
-        end
-
-        def call_if_defined(receiver, method, *args, **kwargs)
-          receiver.public_send(method, *args, **kwargs) if receiver.respond_to?(method)
         end
 
         def instrument(type, payment)
