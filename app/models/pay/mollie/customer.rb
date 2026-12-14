@@ -102,6 +102,96 @@ module Pay
 
       # == Subscriptions ([pay-mollie] 5: subscribe, sync_subscriptions)
       #
+
+      # Starts a Mollie subscription for a customer that already has a valid mandate, and syncs it
+      # into a Pay subscription. New customers have no mandate yet: start their subscription with
+      # `checkout(mode: :subscription)` instead.
+      #
+      # The mandate is the default payment method's, otherwise the customer's first valid mandate
+      # at Mollie. Mollie charges the first payment on the start date. The Mollie subscription
+      # gets a description that is unique among the customer's live subscriptions
+      # (`"<plan description> (<name>)"`), pay-mollie's webhook URL, and the metadata
+      # `pay_name`, `pay_plan`, `pay_quantity` and, once the Pay subscription exists,
+      # `pay_subscription_id`.
+      #
+      # @example
+      #   user.payment_processor.subscribe(plan: "basic_monthly", quantity: 3)
+      #   user.payment_processor.subscribe(plan: "basic_monthly", start_date: Date.current + 1.month)
+      #
+      # @param name [String] the Pay subscription name
+      # @param plan [String] the plan id, resolved with {Pay::Mollie.plan_for}
+      # @param quantity [Integer] number of units (seats); the amount is the plan's amount × quantity
+      # @param options [Hash]
+      # @option options [Date, String] :start_date the date of the first charge (default today)
+      # @return [Pay::Mollie::Subscription]
+      # @raise [Pay::Mollie::Error] when the customer has no valid mandate, the plan is invalid or
+      #   Mollie rejects the subscription
+      def subscribe(name: Pay.default_product_name, plan: Pay.default_plan_name, quantity: 1, **options)
+        mollie_plan = Pay::Mollie.plan_for(plan, quantity: quantity)
+        mandate_id = subscription_mandate_id
+        raise Pay::Mollie::Error, "Customer has no valid mandate; start the subscription with checkout(mode: :subscription)" if mandate_id.blank?
+
+        metadata = {pay_name: name, pay_plan: mollie_plan.processor_plan, pay_quantity: mollie_plan.quantity}
+        start_date = options[:start_date] || Date.current
+        attributes = {
+          customer_id: processor_id,
+          amount: mollie_plan.mollie_amount,
+          interval: mollie_plan.interval,
+          description: Pay::Mollie::Subscription.unique_description(self, "#{mollie_plan.description} (#{name})"),
+          mandate_id: mandate_id,
+          start_date: start_date.respond_to?(:to_date) ? start_date.to_date.iso8601 : start_date.to_s,
+          webhook_url: Pay::Mollie.webhook_url,
+          metadata: metadata
+        }
+
+        mollie_subscription = ::Mollie::Customer::Subscription.create(attributes)
+        pay_subscription = Pay::Mollie::Subscription.sync(mollie_subscription.id, customer_id: processor_id, object: mollie_subscription, name: name)
+        link_mollie_subscription(pay_subscription, metadata) || pay_subscription
+      rescue ::Mollie::Exception => e
+        raise Pay::Mollie::Error, e
+      end
+
+      # Syncs every Mollie subscription of this customer (all pages) into Pay subscriptions.
+      #
+      # @return [Array<Pay::Mollie::Subscription>] the synced subscriptions; Mollie subscriptions
+      #   that {Pay::Mollie::Subscription.sync} skips are left out
+      # @raise [Pay::Mollie::Error]
+      def sync_subscriptions(**options)
+        return [] unless processor_id?
+
+        Pay::Mollie::Subscription.mollie_subscriptions(processor_id).filter_map do |mollie_subscription|
+          Pay::Mollie::Subscription.sync(mollie_subscription.id, customer_id: processor_id, object: mollie_subscription)
+        end
+      end
+
+      # The mandate a new subscription is charged on: the default payment method's, otherwise the
+      # first valid mandate at Mollie. nil when the customer has none (or doesn't exist at Mollie).
+      private def subscription_mandate_id
+        return unless processor_id?
+        return default_payment_method.processor_id if default_payment_method&.processor_id.present?
+
+        ::Mollie::Customer::Mandate.all(customer_id: processor_id, limit: 250).find(&:valid?)&.id
+      end
+
+      # Adds `pay_subscription_id` to the Mollie subscription's metadata, so its payments link back
+      # to the Pay subscription even after its `processor_id` changes. Mollie replaces the whole
+      # metadata on update, so every key is sent. The subscription already exists and charges at
+      # this point, so a failure here is logged rather than raised (raising could make the caller
+      # start a second one); payments still link through `processor_id`.
+      #
+      # @return [Pay::Mollie::Subscription, nil] the subscription synced from the updated Mollie
+      #   subscription, or nil when the update failed
+      private def link_mollie_subscription(pay_subscription, metadata)
+        return if pay_subscription.nil?
+
+        updated = ::Mollie::Customer::Subscription.update(pay_subscription.processor_id,
+          customer_id: processor_id, metadata: metadata.merge(pay_subscription_id: pay_subscription.id))
+        Pay::Mollie::Subscription.sync(updated.id, customer_id: processor_id, object: updated)
+      rescue ::Mollie::Exception, Pay::Mollie::Error => e
+        Rails.logger.error "[Pay] Could not add pay_subscription_id to Mollie subscription #{pay_subscription.processor_id}: #{e.message}"
+        nil
+      end
+
       # (end of subscriptions)
 
       # == Checkout ([pay-mollie] 7: checkout and shared helpers; 8: setup mode; 10: payment mode)
