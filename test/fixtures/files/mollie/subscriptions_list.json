@@ -1,0 +1,64 @@
+{
+  "count": 1,
+  "_embedded": {
+    "subscriptions": [
+      {
+        "resource": "subscription",
+        "id": "sub_rVKGtNd6s3",
+        "mode": "test",
+        "createdAt": "2026-12-12T10:01:31+00:00",
+        "status": "active",
+        "amount": {
+          "value": "19.99",
+          "currency": "EUR"
+        },
+        "times": null,
+        "timesRemaining": null,
+        "interval": "1 month",
+        "startDate": "2027-01-12",
+        "nextPaymentDate": "2027-01-12",
+        "description": "Basic (monthly) (default)",
+        "method": null,
+        "mandateId": "mdt_h3gAaD5zP",
+        "webhookUrl": "https://example.com/pay/webhooks/mollie?token=test_webhook_token",
+        "metadata": {
+          "pay_subscription_id": 1,
+          "pay_name": "default",
+          "pay_plan": "basic_monthly",
+          "pay_quantity": 1
+        },
+        "customerId": "cst_8wmqcHMN4U",
+        "_links": {
+          "self": {
+            "href": "https://api.mollie.com/v2/customers/cst_8wmqcHMN4U/subscriptions/sub_rVKGtNd6s3",
+            "type": "application/hal+json"
+          },
+          "customer": {
+            "href": "https://api.mollie.com/v2/customers/cst_8wmqcHMN4U",
+            "type": "application/hal+json"
+          },
+          "mandate": {
+            "href": "https://api.mollie.com/v2/customers/cst_8wmqcHMN4U/mandates/mdt_h3gAaD5zP",
+            "type": "application/hal+json"
+          },
+          "documentation": {
+            "href": "https://docs.mollie.com/reference/get-subscription",
+            "type": "text/html"
+          }
+        }
+      }
+    ]
+  },
+  "_links": {
+    "self": {
+      "href": "https://api.mollie.com/v2/customers/cst_8wmqcHMN4U/subscriptions?limit=250",
+      "type": "application/hal+json"
+    },
+    "previous": null,
+    "next": null,
+    "documentation": {
+      "href": "https://docs.mollie.com/reference/list-subscriptions",
+      "type": "text/html"
+    }
+  }
+}
