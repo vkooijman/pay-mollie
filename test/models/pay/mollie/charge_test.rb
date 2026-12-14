@@ -232,8 +232,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   test "refund! refunds the whole payment and syncs the charge" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
     refund_stub = stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds", body: {amount: {value: "19.99", currency: "EUR"}}, fixture: :refund)
-    sync_stub = stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment,
-      amountRefunded: {value: "19.99", currency: "EUR"}, amountRemaining: {value: "0.00", currency: "EUR"}))
+    get_stub = stub_payment_before_and_after_refund(after: {amountRefunded: {value: "19.99", currency: "EUR"}, amountRemaining: {value: "0.00", currency: "EUR"}})
 
     refund = nil
     assert_enqueued_emails(1) { refund = charge.refund! }
@@ -241,7 +240,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
     assert_kind_of ::Mollie::Refund, refund
     assert_equal "re_4qqhO89gsT", refund.id
     assert_requested refund_stub, times: 1
-    assert_requested sync_stub, times: 1
+    assert_requested get_stub, times: 2
     assert_equal 19_99, charge.amount_refunded
     assert charge.full_refund?
     assert_enqueued_email_with Pay::UserMailer, :refund, params: {pay_customer: @pay_customer, pay_charge: charge}
@@ -252,8 +251,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
     refund_stub = stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds",
       body: {amount: {value: "5.00", currency: "EUR"}, description: "Goodwill"},
       response: mollie_json(:refund, amount: {value: "5.00", currency: "EUR"}, description: "Goodwill"))
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment,
-      amountRefunded: {value: "5.00", currency: "EUR"}, amountRemaining: {value: "14.99", currency: "EUR"}))
+    stub_payment_before_and_after_refund(after: {amountRefunded: {value: "5.00", currency: "EUR"}, amountRemaining: {value: "14.99", currency: "EUR"}})
 
     refund = charge.refund!(5_00, description: "Goodwill")
 
@@ -266,7 +264,10 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   test "refund! refunds what is left by default" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment(amountRefunded: {value: "5.00", currency: "EUR"}))
     refund_stub = stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds", body: {amount: {value: "14.99", currency: "EUR"}}, fixture: :refund)
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment, amountRefunded: {value: "19.99", currency: "EUR"}))
+    stub_payment_before_and_after_refund(
+      before: {amountRefunded: {value: "5.00", currency: "EUR"}, amountRemaining: {value: "14.99", currency: "EUR"}},
+      after: {amountRefunded: {value: "19.99", currency: "EUR"}, amountRemaining: {value: "0.00", currency: "EUR"}}
+    )
 
     charge.refund!
 
@@ -274,11 +275,26 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
     assert charge.full_refund?
   end
 
-  test "refund! rejects more than is left to refund without calling Mollie" do
+  test "refund! leaves out refunds Mollie hasn't processed yet" do
+    # A €5.00 refund is pending: Mollie doesn't count it in amountRefunded yet, but keeps it out of amountRemaining
+    charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
+    refund_stub = stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds", body: {amount: {value: "14.99", currency: "EUR"}}, fixture: :refund)
+    stub_payment_before_and_after_refund(before: {amountRemaining: {value: "14.99", currency: "EUR"}})
+
+    error = assert_raises(Pay::Mollie::Error) { charge.refund!(19_99) }
+    assert_equal "tr_7UhSN1zuXS has €14,99 left to refund, not €19,99", error.message
+
+    charge.refund!
+
+    assert_requested refund_stub, times: 1
+  end
+
+  test "refund! rejects more than is left to refund without refunding" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment(amountRefunded: {value: "15.00", currency: "EUR"}))
+    stub_payment_before_and_after_refund(before: {amountRefunded: {value: "15.00", currency: "EUR"}, amountRemaining: {value: "4.99", currency: "EUR"}})
 
     error = assert_raises(Pay::Mollie::Error) { charge.refund!(5_00) }
-    assert_match "between 1 and 499", error.message
+    assert_match "€4,99 left to refund, not €5,00", error.message
     assert_raises(Pay::Mollie::Error) { charge.refund!(0) }
     assert_raises(Pay::Mollie::Error) { charge.refund!(-1_00) }
     assert_not_requested :post, "#{MOLLIE_API}/payments/tr_7UhSN1zuXS/refunds"
@@ -286,6 +302,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
 
   test "refund! rejects a fully refunded charge" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment(amountRefunded: {value: "19.99", currency: "EUR"}))
+    stub_payment_before_and_after_refund(before: {amountRefunded: {value: "19.99", currency: "EUR"}, amountRemaining: {value: "0.00", currency: "EUR"}})
 
     error = assert_raises(Pay::Mollie::Error) { charge.refund! }
     assert_match "nothing left to refund", error.message
@@ -294,6 +311,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
 
   test "refund! wraps Mollie's refusal and sends no email" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
+    stub_payment_before_and_after_refund
     stub_mollie_error(:post, "payments/tr_7UhSN1zuXS/refunds", status: 422, title: "Unprocessable Entity",
       detail: "The refund amount is higher than the remaining amount", field: "amount")
 
@@ -307,7 +325,9 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   test "refund! still returns the refund when the sync afterwards fails" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
     stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds", fixture: :refund)
-    stub_mollie_error(:get, "payments/tr_7UhSN1zuXS", status: 503, title: "Service Unavailable")
+    stub_request(:get, "#{MOLLIE_API}/payments/tr_7UhSN1zuXS")
+      .to_return(mollie_response(mollie_json(:payment)))
+      .then.to_return(status: 503, body: {status: 503, title: "Service Unavailable", detail: "Down"}.to_json, headers: {"Content-Type" => "application/hal+json"})
 
     refund = nil
     assert_enqueued_emails(1) { refund = charge.refund! }
@@ -318,7 +338,7 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   test "refund! doesn't send the refund email when refund emails are off" do
     charge = Pay::Mollie::Charge.sync("tr_7UhSN1zuXS", object: payment)
     stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds", fixture: :refund)
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment, amountRefunded: {value: "19.99", currency: "EUR"}))
+    stub_payment_before_and_after_refund(after: {amountRefunded: {value: "19.99", currency: "EUR"}})
 
     with_email_setting(:refund, false) do
       assert_no_enqueued_emails { charge.refund! }
@@ -339,6 +359,18 @@ class Pay::Mollie::ChargeTest < ActiveSupport::TestCase
   # The paid first payment fixture, with overrides
   def payment(**overrides)
     mollie_object(::Mollie::Payment, :payment, **overrides)
+  end
+
+  # Stubs GET payment: `before` is what refund! checks (amountRemaining), `after` what the sync
+  # after the refund sees; each overrides payment.json
+  def stub_payment_before_and_after_refund(before: {}, after: before)
+    stub_request(:get, "#{MOLLIE_API}/payments/tr_7UhSN1zuXS")
+      .to_return(mollie_response(mollie_json(:payment, **before)))
+      .then.to_return(mollie_response(mollie_json(:payment, **after)))
+  end
+
+  def mollie_response(json)
+    {status: 200, body: json.to_json, headers: {"Content-Type" => "application/hal+json"}}
   end
 
   # Runs the block with Pay::Mollie::Subscription.find_for_payment answering through `finder`

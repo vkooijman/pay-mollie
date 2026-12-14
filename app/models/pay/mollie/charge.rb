@@ -109,6 +109,10 @@ module Pay
       # Mollie finishes refunds later, so `amount_refunded` isn't added to locally: the charge is
       # synced from Mollie right after, and again by the payment's webhooks as the refund progresses.
       #
+      # What is left to refund comes from Mollie's `amountRemaining`, fetched first: unlike
+      # `amount_refunded` (Mollie's `amountRefunded`, refunds it has processed) it also leaves out
+      # refunds that are still pending.
+      #
       # @example
       #   charge.refund!                                 # everything not refunded yet
       #   charge.refund!(5_00, description: "Goodwill")  # €5.00
@@ -119,12 +123,13 @@ module Pay
       # @return [::Mollie::Payment::Refund] the refund, a `::Mollie::Refund`
       # @raise [Pay::Mollie::Error] when the amount is more than is left to refund, or Mollie refuses
       def refund!(amount_to_refund = nil, **options)
-        remaining = amount - amount_refunded.to_i
+        remaining = refundable_amount
         raise Pay::Mollie::Error, "#{processor_id} has nothing left to refund" unless remaining.positive?
 
         amount_to_refund ||= remaining
         unless amount_to_refund.positive? && amount_to_refund <= remaining
-          raise Pay::Mollie::Error, "#{processor_id} can refund between 1 and #{remaining}, not #{amount_to_refund}"
+          raise Pay::Mollie::Error,
+            "#{processor_id} has #{Pay::Currency.format(remaining, currency: currency)} left to refund, not #{Pay::Currency.format(amount_to_refund, currency: currency)}"
         end
 
         refund = ::Mollie::Payment::Refund.create(
@@ -156,6 +161,13 @@ module Pay
       end
 
       private
+
+      # In subunits: Mollie's `amountRemaining`, or what the local record says when Mollie
+      # doesn't give one
+      def refundable_amount
+        remaining = api_record.amount_remaining
+        remaining ? Amount.to_subunits(remaining).to_i : amount - amount_refunded.to_i
+      end
 
       # The refund exists at Mollie now, so a failed sync mustn't raise: the caller could retry and
       # refund twice. The payment's webhook syncs the charge again.

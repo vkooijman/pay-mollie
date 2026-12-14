@@ -55,6 +55,21 @@ class DemoPagesTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "refund amounts take a decimal comma or point" do
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment)
+    refunds = stub_mollie(:post, "payments/tr_7UhSN1zuXS/refunds", fixture: :refund)
+    post session_path, params: {email: "demo@example.com"}
+    charge = @pay_customer.charges.sole
+
+    post refund_charge_path(charge), params: {amount: "0,40"}
+    post refund_charge_path(charge), params: {amount: "€ 0.25"}
+
+    bodies = []
+    assert_requested(:post, "#{MOLLIE_API}/payments/tr_7UhSN1zuXS/refunds", times: 2) { |request| bodies << JSON.parse(request.body)["amount"]["value"] }
+    assert_equal %w[0.40 0.25], bodies
+    assert_requested refunds, times: 2
+  end
+
   test "what pay-mollie refuses shows as an alert" do
     post session_path, params: {email: "demo@example.com"}
 

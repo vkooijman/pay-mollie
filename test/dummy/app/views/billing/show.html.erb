@@ -93,7 +93,7 @@
         <td>
           <% if charge.amount_refunded.to_i < charge.amount %>
             <%= form_with url: refund_charge_path(charge), class: "actions" do |f| %>
-              <%= f.text_field :amount, placeholder: "€ (empty: all)", size: 10 %>
+              <%= f.text_field :amount, placeholder: "0,40 (empty: all)", size: 12 %>
               <button>Refund</button>
             <% end %>
           <% end %>

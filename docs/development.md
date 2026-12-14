@@ -102,8 +102,11 @@ checkout lets you choose each payment's outcome. Record the run in the results t
    payment paid a moment before the new mandate is `valid` (seen on 2026-12-14: still `pending`
    when the customer returned, valid within a second); pay-mollie waits for it, and finishes in
    `Pay::Mollie::CompleteSetupCheckoutJob` if it takes longer.
-8. **Refunds.** Refund part of a charge, then the rest. `amount_refunded` follows through the
-   webhook (Activity shows `mollie.payment.refunded`).
+8. **Refunds.** Refund part of a charge (`0,40`), then the rest (amount left empty). Refunding the
+   rest asks Mollie for its `amountRemaining`, which leaves out the first refund even while it is
+   still pending. `amount_refunded` (Mollie's `amountRefunded`) only counts refunds Mollie has
+   processed: in test mode a new refund stayed `pending` for at least several minutes (seen on
+   2026-12-14), so "Refunded" and `mollie.payment.refunded` follow once Mollie processes it.
 9. **Webhook security.** A wrong token is refused:
 
    ```sh

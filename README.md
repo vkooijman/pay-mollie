@@ -184,7 +184,8 @@ charge.refund!                                # refund what is left
 charge.refund!(5_00, description: "Goodwill") # partial refund, in subunits
 ```
 
-`refund!` refuses to refund more than `amount - amount_refunded`, asks Mollie for the refund,
+`refund!` refuses to refund more than Mollie's `amountRemaining` (which, unlike
+`amount_refunded`, leaves out refunds still pending), asks Mollie for the refund,
 syncs the charge from Mollie and sends Pay's refund email (`Pay.emails.refund`). It returns the
 Mollie refund. Mollie finishes refunds later, so `amount_refunded` follows Mollie: the payment's
 webhooks sync it again as the refund and any chargebacks progress. `capture` and `authorize` raise
