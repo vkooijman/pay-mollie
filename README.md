@@ -251,6 +251,58 @@ How Mollie's statuses show up in Pay:
 The current period ends on Mollie's next payment date and starts one interval before it.
 Mollie subscriptions can't be paused: `pause` and `unpause` raise `Pay::NotSupportedError`.
 
+### Subscription lifecycle
+
+Mollie can only create, update and cancel a subscription. A cancel is immediate and can't be
+undone, and there is no pause, resume or proration. pay-mollie emulates Pay's lifecycle on top of
+that, so Pay's usual calls work:
+
+```ruby
+subscription.cancel                    # cancel at the end of the paid period
+subscription.cancel_now!               # end it now
+subscription.resume                    # during the grace period
+subscription.swap("basic_yearly")      # new plan from the next payment
+subscription.change_quantity(5)        # new quantity from the next payment
+```
+
+- **`cancel`** reads the paid-through date (Mollie's next payment date, otherwise
+  `current_period_end`) and cancels the Mollie subscription straight away, so Mollie makes no
+  more payments. Locally `ends_at` becomes the end of the paid-through day (in `Time.zone`) and
+  `status` is left alone, so `active?`, `subscribed?` and `on_grace_period?` stay true until then.
+  `ends_at` is saved before Mollie is called and rolled back if Mollie refuses. A `past_due`
+  subscription is canceled immediately (as Pay does for Stripe) unless you pass
+  `past_due_cancel_now: false`; an `incomplete` one, or one without a paid-through date in the
+  future, is canceled immediately too.
+- **`cancel_now!`** cancels at Mollie and sets `status: "canceled"`, `ends_at: Time.current`.
+  There is **no refund or proration**: the rest of the paid period is not credited. Pay calls it
+  when an active subscription is destroyed.
+  A subscription Mollie no longer has, or has canceled already (Mollie answers a second cancel
+  with an error), counts as canceled, so it doesn't raise.
+- **`resume`** works only during the grace period (`resumable?` is `on_grace_period?`); otherwise
+  it raises `Pay::Mollie::Error`. Mollie can't undo a cancel, so pay-mollie creates a **new**
+  Mollie subscription for the plan and quantity that **starts on the old paid-through date**: no
+  double charge and no gap. It uses the default payment method's mandate (otherwise the old
+  subscription's), a unique description and the same metadata, including `pay_subscription_id`.
+  The same Pay subscription moves to it: `processor_id` becomes the new `sub_…` and the old id is
+  kept in `data["mollie_previous_subscription_ids"]`. Payments of the new Mollie subscription
+  link to the same Pay subscription; syncing the old, canceled one changes nothing.
+- **`swap(plan)`** PATCHes the Mollie subscription's amount (plan amount × quantity), interval,
+  description and metadata (Mollie replaces metadata on update, so pay-mollie sends every key).
+  **No proration**: the new amount is charged from the next payment, and `prorate:` /
+  `proration_behavior:` are ignored. When the interval changes (monthly to yearly), the next
+  payment stays on the date the customer has paid up to: if Mollie moves it, pay-mollie PATCHes
+  `startDate` back to it. During the grace period `swap` resumes the subscription first, so a plan
+  change brings it back (as with Stripe). A subscription that has ended can't be swapped: Mollie
+  refuses updates to canceled subscriptions, so pay-mollie raises `Pay::Mollie::Error`.
+- **`change_quantity(quantity)`** PATCHes the amount (plan amount × quantity) and
+  `metadata.pay_quantity`, from the next payment, without proration. `quantity` must be at least 1.
+  During the grace period only the local quantity changes; `resume` uses it.
+- **Not supported:** `pause` and `unpause`; `retry_failed_payment` and `pay_open_invoices` raise
+  `Pay::NotSupportedError`: Mollie retries failed renewals itself and has no invoices.
+
+Every method accepts and ignores options it doesn't know (Jumpstart Pro calls
+`cancel_now!(invoice_now: true)`).
+
 ## How pay-mollie plugs into Pay
 
 Pay has no plugin API for processors. pay-mollie is a Rails engine that:
