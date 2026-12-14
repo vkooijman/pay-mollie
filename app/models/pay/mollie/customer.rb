@@ -225,6 +225,86 @@ module Pay
 
       # -- Setup checkout ([pay-mollie] 8: setup_checkout, complete_setup_checkout)
       #
+
+      # Starts a hosted checkout that adds or replaces the customer's card: a €0.00 card first
+      # payment (Mollie allows zero-amount first payments for cards), so the customer isn't
+      # charged. Once it is paid, {#complete_setup_checkout} makes the new card the default and
+      # moves the customer's active subscriptions to it. Called by `checkout(mode: :setup)`.
+      #
+      # @example
+      #   checkout = current_user.payment_processor.checkout(mode: :setup, redirect_url: billing_url)
+      #   redirect_to checkout.url, allow_other_host: true, status: :see_other
+      #
+      # @param redirect_url [String, nil] where Mollie sends the customer afterwards (default root_url);
+      #   `mollie_payment_id=tr_…` is added
+      # @param cancel_url [String, nil] where Mollie sends a customer who cancels
+      # @param locale [String, nil] such as `"nl_NL"`
+      # @param options [Hash]
+      # @option options [String] :currency the currency of the €0.00 payment; default: the currency
+      #   of the customer's newest renewing subscription, else `"EUR"`
+      # @option options [String] :description (`"Update payment method"`) shown on Mollie's checkout page
+      # @return [Pay::Mollie::Checkout]
+      # @raise [Pay::Mollie::Error]
+      private def setup_checkout(redirect_url: nil, cancel_url: nil, locale: nil, **options)
+        create_first_payment(
+          amount: 0,
+          currency: options[:currency].presence || setup_checkout_currency,
+          description: options[:description].presence || "Update payment method",
+          metadata: {pay_checkout: "setup"},
+          redirect_url: redirect_url,
+          cancel_url: cancel_url,
+          locale: locale
+        )
+      end
+
+      # Finishes a paid setup checkout: syncs the new mandate as a payment method and makes it the
+      # default with {Pay::Mollie::PaymentMethod#make_default!}, which moves the customer's active
+      # Mollie subscriptions to it. {Pay::Mollie.complete_checkout} calls this from the webhook and
+      # from the return sync, whichever comes first. Safe to run twice.
+      #
+      # The €0.00 payment doesn't become a charge ({Pay::Mollie::Charge.sync} skips zero amounts).
+      # Past due subscriptions keep their status: Mollie's own retries charge the new mandate, and
+      # [pay-mollie] 9 marks them active again when a retry is paid.
+      #
+      # When the customer has meanwhile chosen a card whose mandate is newer than this one (a late
+      # webhook of an older setup checkout), the new card is synced but not made the default.
+      #
+      # @api private
+      # @param payment [::Mollie::Payment] the setup checkout's first payment
+      # @return [Pay::Mollie::PaymentMethod, nil] the new payment method; nil when the payment isn't
+      #   paid, has no mandate, belongs to another customer or the mandate is invalid
+      # @raise [Pay::Mollie::Error]
+      def complete_setup_checkout(payment)
+        return unless payment.paid? && payment.mandate_id.present?
+        return unless processor_id? && payment.customer_id == processor_id
+
+        payment_method = Pay::Mollie::PaymentMethod.sync(payment.mandate_id, customer_id: processor_id, customer: self)
+        return if payment_method.nil?
+
+        chosen = payment_methods.find_by(processor_id: mollie_default_mandate_id) if mollie_default_mandate_id.present?
+        if chosen && chosen != payment_method && chosen.mandate_created_time > payment_method.mandate_created_time
+          Rails.logger.info "[Pay] Not making mandate #{payment_method.processor_id} the default: the newer #{chosen.processor_id} was chosen since"
+          return payment_method
+        end
+
+        payment_method.make_default!
+      end
+
+      # The currency of the customer's newest renewing (active, trialing or past due) subscription:
+      # from the synced Mollie subscription's amount, else from its plan. "EUR" without one.
+      private def setup_checkout_currency
+        subscriptions.where(status: Pay::Mollie::PaymentMethod::RENEWING_STATUSES).order(created_at: :desc).each do |subscription|
+          currency = subscription.object.to_h.with_indifferent_access.dig(:amount, :currency).presence
+          currency ||= begin
+            Pay::Mollie.plan_for(subscription.processor_plan).currency if subscription.processor_plan.present?
+          rescue Pay::Mollie::Error
+            nil
+          end
+          return currency.upcase if currency.present?
+        end
+        "EUR"
+      end
+
       # (end of setup checkout)
 
       # -- Shared checkout helpers
