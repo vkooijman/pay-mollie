@@ -124,6 +124,8 @@ module Pay
       # @param options [Hash]
       # @option options [Date, String] :start_date the date of the first charge (default today)
       # @option options [String] :mandate_id the mandate to charge (default: as described above)
+      # @option options [Hash] :metadata extra metadata for the Mollie subscription; pay-mollie's own
+      #   keys (`pay_name`, `pay_plan`, `pay_quantity`, `pay_subscription_id`) take precedence
       # @return [Pay::Mollie::Subscription]
       # @raise [Pay::Mollie::Error] when the customer has no valid mandate, the plan is invalid or
       #   Mollie rejects the subscription
@@ -132,7 +134,7 @@ module Pay
         mandate_id = options[:mandate_id].presence || subscription_mandate_id
         raise Pay::Mollie::Error, "Customer has no valid mandate; start the subscription with checkout(mode: :subscription)" if mandate_id.blank?
 
-        metadata = {pay_name: name, pay_plan: mollie_plan.processor_plan, pay_quantity: mollie_plan.quantity}
+        metadata = options[:metadata].to_h.symbolize_keys.merge(pay_name: name, pay_plan: mollie_plan.processor_plan, pay_quantity: mollie_plan.quantity)
         start_date = options[:start_date] || Date.current
         attributes = {
           customer_id: processor_id,
@@ -292,14 +294,18 @@ module Pay
 
         subscription = with_lock do
           subscription_for_first_payment(payment.id) || begin
-            payment_method = Pay::Mollie::PaymentMethod.sync(payment.mandate_id, customer_id: processor_id, customer: self) if payment.mandate_id.present?
-            created = subscribe(
-              name: name,
-              plan: mollie_plan.processor_plan,
-              quantity: mollie_plan.quantity,
-              start_date: first_renewal_date(payment, mollie_plan),
-              mandate_id: payment_method&.processor_id
-            )
+            created = adopt_checkout_subscription(payment, name)
+            created ||= begin
+              payment_method = Pay::Mollie::PaymentMethod.sync(payment.mandate_id, customer_id: processor_id, customer: self) if payment.mandate_id.present?
+              subscribe(
+                name: name,
+                plan: mollie_plan.processor_plan,
+                quantity: mollie_plan.quantity,
+                start_date: first_renewal_date(payment, mollie_plan),
+                mandate_id: payment_method&.processor_id,
+                metadata: {pay_first_payment_id: payment.id}
+              )
+            end
             created.update!(data: created.data.to_h.merge("mollie_first_payment_id" => payment.id))
             created
           end
@@ -324,6 +330,27 @@ module Pay
         Pay::Mollie::Subscription.where(customer: self).order(:id).detect do |subscription|
           subscription.data.to_h["mollie_first_payment_id"] == payment_id
         end
+      end
+
+      # A live Mollie subscription that an earlier completion of this checkout created (tagged with
+      # `metadata.pay_first_payment_id`) but whose Pay subscription wasn't saved, for example
+      # because the database transaction rolled back after Mollie had created it. Synced into a
+      # Pay subscription instead of creating a second Mollie subscription, which would charge the
+      # customer twice.
+      #
+      # @return [Pay::Mollie::Subscription, nil]
+      private def adopt_checkout_subscription(payment, name)
+        orphan = Pay::Mollie::Subscription.mollie_subscriptions(processor_id).find do |mollie_subscription|
+          Pay::Mollie::Subscription::LIVE_STATUSES.include?(mollie_subscription.status) &&
+            mollie_subscription.metadata.try(:pay_first_payment_id) == payment.id
+        end
+        return if orphan.nil?
+
+        Rails.logger.warn "[Pay] Adopting Mollie subscription #{orphan.id} created earlier for checkout #{payment.id}"
+        pay_subscription = Pay::Mollie::Subscription.sync(orphan.id, customer_id: processor_id, object: orphan, name: name)
+        return if pay_subscription.nil?
+
+        link_mollie_subscription(pay_subscription, orphan.metadata.to_h.symbolize_keys.except(:pay_subscription_id)) || pay_subscription
       end
 
       # The first renewal: one interval after the day the first payment was paid (in `Time.zone`),

@@ -107,7 +107,7 @@ class Pay::Mollie::CustomerSubscriptionCheckoutTest < ActiveSupport::TestCase
       assert_match %r{\Ahttps://www\.mollie\.com/}, checkout.url
       assert_equal pay_customer.processor_id, payment.customer_id
       assert_equal "first", payment.sequence_type
-      assert_equal "39.98", payment.amount.value
+      assert_equal 39_98, Pay::Mollie::Amount.to_subunits(payment.amount)
       assert_equal "EUR", payment.amount.currency
       assert_equal "subscription", payment.metadata.pay_checkout
       assert_equal "basic_monthly", payment.metadata.pay_plan
@@ -130,7 +130,7 @@ class Pay::Mollie::CustomerSubscriptionCheckoutTest < ActiveSupport::TestCase
     assert_equal "mdt_h3gAaD5zP", body["mandateId"]
     assert_equal({"value" => "19.99", "currency" => "EUR"}, body["amount"])
     assert_equal "1 month", body["interval"]
-    assert_equal({"pay_name" => "default", "pay_plan" => "basic_monthly", "pay_quantity" => 1}, body["metadata"])
+    assert_equal({"pay_first_payment_id" => "tr_7UhSN1zuXS", "pay_name" => "default", "pay_plan" => "basic_monthly", "pay_quantity" => 1}, body["metadata"])
     assert_requested(:post, SUBSCRIPTIONS_URL) { |request| assert_mollie_webhook_url(request) }
 
     assert_instance_of Pay::Mollie::Subscription, subscription
@@ -145,6 +145,31 @@ class Pay::Mollie::CustomerSubscriptionCheckoutTest < ActiveSupport::TestCase
     payment_method = @pay_customer.payment_methods.sole
     assert_equal "mdt_h3gAaD5zP", payment_method.processor_id
     assert payment_method.default?
+  end
+
+  test "complete_subscription_checkout adopts a Mollie subscription an earlier, rolled back completion created" do
+    stub_complete_subscription_checkout
+    orphan = mollie_json(:subscription, metadata: {pay_first_payment_id: "tr_7UhSN1zuXS", pay_name: "default", pay_plan: "basic_monthly", pay_quantity: 1})
+    orphan["metadata"].delete("pay_subscription_id")
+    stub_mollie(:get, "customers/cst_8wmqcHMN4U/subscriptions", query: {limit: "250"},
+      response: {"count" => 1, "_embedded" => {"subscriptions" => [orphan]}, "_links" => {}})
+    stub_request(:patch, "#{SUBSCRIPTIONS_URL}/sub_rVKGtNd6s3").to_return do |request|
+      body = orphan.merge("metadata" => JSON.parse(request.body)["metadata"])
+      {status: 200, body: body.to_json, headers: {"Content-Type" => "application/hal+json"}}
+    end
+
+    subscription = Pay::Mollie.complete_checkout(mollie_object(::Mollie::Payment, :payment))
+
+    assert_not_requested(:post, SUBSCRIPTIONS_URL)
+    assert_equal "sub_rVKGtNd6s3", subscription.processor_id
+    assert_equal "tr_7UhSN1zuXS", subscription.reload.data["mollie_first_payment_id"]
+    assert_requested(:patch, "#{SUBSCRIPTIONS_URL}/sub_rVKGtNd6s3") do |request|
+      metadata = JSON.parse(request.body)["metadata"]
+      assert_equal subscription.id, metadata["pay_subscription_id"]
+      assert_equal "tr_7UhSN1zuXS", metadata["pay_first_payment_id"]
+    end
+    assert_equal subscription, Pay::Mollie.complete_checkout(mollie_object(::Mollie::Payment, :payment))
+    assert_equal 1, @pay_customer.subscriptions.count
   end
 
   test "complete_subscription_checkout records the first payment as a charge on the subscription" do

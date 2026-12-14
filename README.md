@@ -448,6 +448,19 @@ comes first does it, and the other finds the subscription it created (a row lock
 customer and the subscription's `data["mollie_first_payment_id"]` make sure exactly one Mollie
 subscription is created).
 
+The Mollie subscription carries `metadata.pay_first_payment_id`. If Mollie created it but saving
+the Pay subscription failed (the transaction rolled back), the next attempt adopts that Mollie
+subscription instead of creating a second one, so the customer is never charged twice.
+
+The row lock needs a database with row locks: PostgreSQL, MySQL, or SQLite on Rails 8 (which
+starts transactions with `BEGIN IMMEDIATE`). On Rails 7.2 with SQLite, two completions at the same
+moment can fail with `SQLite3::BusyException`; the webhook's retry then finishes the checkout.
+
+The return page shows whatever `Pay.sync` returns for the payment id in the URL. pay-mollie never
+attaches a payment to another customer's records, but check that the returned subscription or
+payment belongs to `current_user` before showing its details, as you would with Pay's other
+processors.
+
 #### The return page
 
 `Pay.sync(params)` understands `mollie_payment_id` (Pay's own `session_id`, `transaction_id`, …
