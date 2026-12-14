@@ -19,7 +19,10 @@
       <tr>
         <td>
           <code><%= subscription.processor_id %></code><br>
-          <%= subscription.name %>: <code><%= subscription.processor_plan %></code> × <%= subscription.quantity %>
+          <%= subscription.name %>: <strong><%= subscription.processor_plan %></strong> × <%= subscription.quantity %>
+          <% if (plan = DUMMY_PLANS[subscription.processor_plan]) %>
+            <br><span class="muted"><%= Pay::Currency.format(plan[:amount] * subscription.quantity, currency: plan[:currency]) %> every <%= plan[:interval] %></span>
+          <% end %>
         </td>
         <td>
           <span class="status"><%= subscription.status %></span>
@@ -38,7 +41,7 @@
               <% end %>
               <%= button_to "Cancel now", cancel_now_subscription_path(subscription) %>
               <%= form_with url: swap_subscription_path(subscription) do |f| %>
-                <%= f.select :plan, DUMMY_PLANS.keys - [subscription.processor_plan] %>
+                <%= f.select :plan, DUMMY_PLANS.keys - [subscription.processor_plan], {prompt: "swap to…"}, required: true %>
                 <button>Swap</button>
               <% end %>
               <%= form_with url: change_quantity_subscription_path(subscription) do |f| %>
