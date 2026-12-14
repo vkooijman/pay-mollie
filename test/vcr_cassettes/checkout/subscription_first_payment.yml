@@ -1,0 +1,200 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.mollie.com/v2/customers
+    body:
+      encoding: UTF-8
+      string: '{"name":"Checkout Subscription","email":"checkout-subscription@example.com","metadata":{"pay_customer_id":7}}'
+    headers:
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - application/json
+      Content-Type:
+      - application/json
+      Authorization:
+      - Bearer <MOLLIE_API_KEY>
+  response:
+    status:
+      code: 201
+      message: Created
+    headers:
+      Content-Type:
+      - application/hal+json
+      Content-Length:
+      - '539'
+      Date:
+      - Mon, 14 Dec 2026 10:23:55 GMT
+      X-Robots-Tag:
+      - noindex
+      Via:
+      - 1.1 google, 1.1 mollie-edge (edge-b/ba26c02b), 1.1 google
+      Server:
+      - Mollie
+      X-Mollie-Api-Gateway-Requestid:
+      - 01a2741494ed78aabc3d596e32b7d4ce
+      Ratelimit-Policy:
+      - '"post-v2-customers";q=2;w=1;mollie-burst=2'
+      Ratelimit:
+      - '"post-v2-customers";r=2;t=0;mollie-burst=2'
+      X-Xss-Protection:
+      - 1; mode=block
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      Alt-Svc:
+      - h3=":443"; ma=2592000
+    body:
+      encoding: UTF-8
+      string: '{"resource":"customer","id":"cst_9xYBVvFNmn","mode":"test","name":"Checkout
+        Subscription","email":"checkout-subscription@example.com","locale":null,"metadata":{"pay_customer_id":7},"createdAt":"2026-12-14T10:23:55+00:00","_links":{"self":{"href":"https://api.mollie.com/v2/customers/cst_9xYBVvFNmn","type":"application/hal+json"},"dashboard":{"href":"https://my.mollie.com/dashboard/org_19107079/customers/cst_9xYBVvFNmn","type":"text/html"},"documentation":{"href":"https://docs.mollie.com/reference/create-customer","type":"text/html"}}}'
+  recorded_at: Mon, 14 Dec 2026 10:23:55 GMT
+- request:
+    method: post
+    uri: https://api.mollie.com/v2/payments
+    body:
+      encoding: UTF-8
+      string: '{"customerId":"cst_9xYBVvFNmn","sequenceType":"first","method":"creditcard","amount":{"value":"39.98","currency":"EUR"},"description":"Basic
+        (monthly)","redirectUrl":"https://example.com/checkout/return","webhookUrl":"https://example.com/pay/webhooks/mollie?token=<MOLLIE_WEBHOOK_TOKEN>","locale":"en_US","metadata":{"pay_checkout":"subscription","pay_name":"default","pay_plan":"basic_monthly","pay_quantity":2}}'
+    headers:
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - application/json
+      Content-Type:
+      - application/json
+      Authorization:
+      - Bearer <MOLLIE_API_KEY>
+  response:
+    status:
+      code: 201
+      message: Created
+    headers:
+      Content-Type:
+      - application/hal+json
+      Content-Length:
+      - '1175'
+      Date:
+      - Mon, 14 Dec 2026 10:23:55 GMT
+      X-Robots-Tag:
+      - noindex
+      Via:
+      - 1.1 google, 1.1 mollie-edge (edge-a/ba26c02b), 1.1 google
+      Server:
+      - Mollie
+      X-Mollie-Api-Gateway-Requestid:
+      - 01a2741495ae75d4823d0d6285835129
+      Ratelimit-Policy:
+      - '"post-v2-payments";q=2;w=1;mollie-burst=2'
+      Ratelimit:
+      - '"post-v2-payments";r=2;t=0;mollie-burst=2'
+      X-Xss-Protection:
+      - 1; mode=block
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      Alt-Svc:
+      - h3=":443"; ma=2592000
+    body:
+      encoding: UTF-8
+      string: '{"resource":"payment","id":"tr_AdVEGzCc8mr4ULa7r8uaJ","mode":"test","createdAt":"2026-12-14T10:23:55+00:00","amount":{"value":"39.98","currency":"EUR"},"description":"Basic
+        (monthly)","method":"creditcard","metadata":{"pay_checkout":"subscription","pay_name":"default","pay_plan":"basic_monthly","pay_quantity":2},"status":"open","isCancelable":false,"expiresAt":"2026-12-14T10:38:55+00:00","locale":"en_US","profileId":"pfl_ibeNobVTVf","customerId":"cst_9xYBVvFNmn","sequenceType":"first","redirectUrl":"https://example.com/checkout/return","webhookUrl":"https://example.com/pay/webhooks/mollie?token=<MOLLIE_WEBHOOK_TOKEN>","_links":{"self":{"href":"https://api.mollie.com/v2/payments/tr_AdVEGzCc8mr4ULa7r8uaJ","type":"application/hal+json"},"checkout":{"href":"https://www.mollie.com/checkout/credit-card/session/AdVEGzCc8mr4ULa7r8uaJ","type":"text/html"},"dashboard":{"href":"https://my.mollie.com/dashboard/org_19107079/payments/tr_AdVEGzCc8mr4ULa7r8uaJ","type":"text/html"},"customer":{"href":"https://api.mollie.com/v2/customers/cst_9xYBVvFNmn","type":"application/hal+json"},"documentation":{"href":"https://docs.mollie.com/reference/create-payment","type":"text/html"}}}'
+  recorded_at: Mon, 14 Dec 2026 10:23:56 GMT
+- request:
+    method: patch
+    uri: https://api.mollie.com/v2/payments/tr_AdVEGzCc8mr4ULa7r8uaJ
+    body:
+      encoding: UTF-8
+      string: '{"redirectUrl":"https://example.com/checkout/return?mollie_payment_id=tr_AdVEGzCc8mr4ULa7r8uaJ"}'
+    headers:
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - application/json
+      Content-Type:
+      - application/json
+      Authorization:
+      - Bearer <MOLLIE_API_KEY>
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Content-Type:
+      - application/hal+json
+      Content-Length:
+      - '1218'
+      Date:
+      - Mon, 14 Dec 2026 10:23:56 GMT
+      X-Robots-Tag:
+      - noindex
+      Via:
+      - 1.1 google, 1.1 mollie-edge (edge-b/ba26c02b), 1.1 google
+      Server:
+      - Mollie
+      X-Mollie-Api-Gateway-Requestid:
+      - 01a274149757754a80231c0cfdeec26b
+      Ratelimit-Policy:
+      - '"patch-v2-payments-*";q=2;w=1;mollie-burst=2'
+      Ratelimit:
+      - '"patch-v2-payments-*";r=2;t=0;mollie-burst=2'
+      X-Xss-Protection:
+      - 1; mode=block
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      Alt-Svc:
+      - h3=":443"; ma=2592000
+    body:
+      encoding: UTF-8
+      string: '{"resource":"payment","id":"tr_AdVEGzCc8mr4ULa7r8uaJ","mode":"test","createdAt":"2026-12-14T10:23:55+00:00","amount":{"value":"39.98","currency":"EUR"},"description":"Basic
+        (monthly)","method":"creditcard","metadata":{"pay_checkout":"subscription","pay_name":"default","pay_plan":"basic_monthly","pay_quantity":2},"status":"open","isCancelable":false,"expiresAt":"2026-12-14T10:38:55+00:00","locale":"en_US","profileId":"pfl_ibeNobVTVf","customerId":"cst_9xYBVvFNmn","sequenceType":"first","redirectUrl":"https://example.com/checkout/return?mollie_payment_id=tr_AdVEGzCc8mr4ULa7r8uaJ","webhookUrl":"https://example.com/pay/webhooks/mollie?token=<MOLLIE_WEBHOOK_TOKEN>","_links":{"self":{"href":"https://api.mollie.com/v2/payments/tr_AdVEGzCc8mr4ULa7r8uaJ","type":"application/hal+json"},"checkout":{"href":"https://www.mollie.com/checkout/credit-card/session/AdVEGzCc8mr4ULa7r8uaJ","type":"text/html"},"dashboard":{"href":"https://my.mollie.com/dashboard/org_19107079/payments/tr_AdVEGzCc8mr4ULa7r8uaJ","type":"text/html"},"customer":{"href":"https://api.mollie.com/v2/customers/cst_9xYBVvFNmn","type":"application/hal+json"},"documentation":{"href":"https://docs.mollie.com/reference/update-payment","type":"text/html"}}}'
+  recorded_at: Mon, 14 Dec 2026 10:23:56 GMT
+- request:
+    method: get
+    uri: https://api.mollie.com/v2/payments/tr_AdVEGzCc8mr4ULa7r8uaJ
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - application/json
+      Content-Type:
+      - application/json
+      Authorization:
+      - Bearer <MOLLIE_API_KEY>
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Content-Type:
+      - application/hal+json
+      Content-Length:
+      - '1215'
+      Date:
+      - Mon, 14 Dec 2026 10:23:56 GMT
+      X-Robots-Tag:
+      - noindex
+      Via:
+      - 1.1 google, 1.1 mollie-edge (edge-a/ba26c02b), 1.1 google
+      Server:
+      - Mollie
+      X-Mollie-Api-Gateway-Requestid:
+      - 01a2741497f87292bfc1166a6e39bd19
+      Ratelimit-Policy:
+      - '"get-v2-payments-*";q=3;w=1;mollie-burst=3'
+      Ratelimit:
+      - '"get-v2-payments-*";r=3;t=0;mollie-burst=3'
+      X-Xss-Protection:
+      - 1; mode=block
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      Alt-Svc:
+      - h3=":443"; ma=2592000
+    body:
+      encoding: UTF-8
+      string: '{"resource":"payment","id":"tr_AdVEGzCc8mr4ULa7r8uaJ","mode":"test","createdAt":"2026-12-14T10:23:55+00:00","amount":{"value":"39.98","currency":"EUR"},"description":"Basic
+        (monthly)","method":"creditcard","metadata":{"pay_checkout":"subscription","pay_name":"default","pay_plan":"basic_monthly","pay_quantity":2},"status":"open","isCancelable":false,"expiresAt":"2026-12-14T10:38:55+00:00","locale":"en_US","profileId":"pfl_ibeNobVTVf","customerId":"cst_9xYBVvFNmn","sequenceType":"first","redirectUrl":"https://example.com/checkout/return?mollie_payment_id=tr_AdVEGzCc8mr4ULa7r8uaJ","webhookUrl":"https://example.com/pay/webhooks/mollie?token=<MOLLIE_WEBHOOK_TOKEN>","_links":{"self":{"href":"https://api.mollie.com/v2/payments/tr_AdVEGzCc8mr4ULa7r8uaJ","type":"application/hal+json"},"checkout":{"href":"https://www.mollie.com/checkout/credit-card/session/AdVEGzCc8mr4ULa7r8uaJ","type":"text/html"},"dashboard":{"href":"https://my.mollie.com/dashboard/org_19107079/payments/tr_AdVEGzCc8mr4ULa7r8uaJ","type":"text/html"},"customer":{"href":"https://api.mollie.com/v2/customers/cst_9xYBVvFNmn","type":"application/hal+json"},"documentation":{"href":"https://docs.mollie.com/reference/get-payment","type":"text/html"}}}'
+  recorded_at: Mon, 14 Dec 2026 10:23:56 GMT
+recorded_with: VCR 6.4.1
