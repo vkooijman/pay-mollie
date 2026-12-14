@@ -6,5 +6,6 @@
 - Charges: sync paid Mollie payments (card brand and last 4, subscription, refunded and charged-back amounts), receipt email on creation, `refund!`
 - Payment methods from Mollie card mandates: `PaymentMethod.sync`, `Customer#sync_payment_methods`, `make_default!` moves active subscriptions to the mandate, `detach` revokes it
 - Subscriptions: sync Mollie subscriptions into Pay (status mapping, current period, plan and quantity from metadata), `subscribe` for customers with a valid mandate, `sync_subscriptions`
+- Subscription lifecycle: `cancel` (grace period until the paid-through date), `cancel_now!`, `resume` (a new Mollie subscription from the old paid-through date), `swap` and `change_quantity` (from the next payment, no proration)
 - Receive Mollie webhooks (token in the URL, payment fetched in the background), sync Pay from them, and fire `mollie.payment.*` events
 - Update a customer's card: `checkout(mode: :setup)` starts a €0.00 card checkout; once paid, the new mandate becomes the default payment method and active subscriptions move to it (no charge is recorded)
