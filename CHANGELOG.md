@@ -9,3 +9,4 @@
 - Subscription lifecycle: `cancel` (grace period until the paid-through date), `cancel_now!`, `resume` (a new Mollie subscription from the old paid-through date), `swap` and `change_quantity` (from the next payment, no proration)
 - Receive Mollie webhooks (token in the URL, payment fetched in the background), sync Pay from them, and fire `mollie.payment.*` events
 - Update a customer's card: `checkout(mode: :setup)` starts a €0.00 card checkout; once paid, the new mandate becomes the default payment method and active subscriptions move to it (no charge is recorded)
+- Failed renewals: `past_due` with the failed payment recorded, one payment-failed email per failed payment, `mollie.subscription.past_due` event, back to `active` when a later payment is paid; `Pay::Mollie::SyncSubscriptionsJob` reconciles subscriptions Mollie changed without a webhook

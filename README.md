@@ -122,7 +122,8 @@ In the background job, for the fetched payment, pay-mollie:
 - finishes a hosted checkout when a paid first payment carries `pay_checkout` metadata;
 - syncs the Pay subscription when the payment belongs to a Mollie subscription (Mollie sends no
   webhooks for changes to subscriptions themselves);
-- marks the subscription `past_due` when a recurring subscription payment failed;
+- marks the subscription `past_due` when a recurring subscription payment failed, and `active`
+  again when a later one is paid (see [Failed renewals](#failed-renewals));
 - syncs the payment method (mandate) of a first payment.
 
 ### Named events
@@ -135,6 +136,7 @@ Then it fires events you can subscribe to with Pay's webhook API. The payload is
 | `mollie.payment.open`, `.pending`, `.paid`, `.failed`, `.expired`, `.canceled` | On every notification, for the payment's current status |
 | `mollie.payment.refunded` | The refunded amount differs from the Pay charge's `amount_refunded` (or the payment has a refund and no Pay charge yet) |
 | `mollie.payment.charged_back` | The charged-back amount differs from the Pay charge's (or the payment has a chargeback and no Pay charge yet) |
+| `mollie.subscription.past_due` | A renewal payment failed. Fired once per failed payment, with the **Pay subscription** as payload (synced; it may already be `canceled` when Mollie gave up) |
 
 ```ruby
 # config/initializers/pay.rb
@@ -347,6 +349,74 @@ subscription.change_quantity(5)        # new quantity from the next payment
 
 Every method accepts and ignores options it doesn't know (Jumpstart Pro calls
 `cancel_now!(invoice_now: true)`).
+
+### Failed renewals
+
+When a renewal payment fails, Mollie keeps the subscription `active` and retries the charge up to
+5 times, about once a day; each retry is a new payment. When the retries run out (or straight away
+for some failures, such as an inactive payment method) Mollie **cancels the subscription without
+telling you**. pay-mollie handles it like this:
+
+1. **A failed renewal** (a `failed` payment with sequence type `recurring` of a subscription) sets
+   the Pay subscription to `past_due` and stores the payment in `data["mollie_failed_payment_id"]`,
+   with `data["mollie_failure_reason"]` (Mollie's `details.failureReason`, such as
+   `"insufficient_funds"`). It sends Pay's `payment_failed` email (`Pay.emails.payment_failed`)
+   once per failed payment, however often Mollie delivers the webhook, fires
+   `mollie.subscription.past_due`, and syncs the subscription: if Mollie already canceled it, it
+   ends up `canceled`.
+2. **A later paid payment** of the subscription (a successful retry, or the next renewal after the
+   customer added a new card) clears the failure and sets the subscription `active` again.
+3. **Mollie gave up** and canceled the subscription: the next sync (the reconciliation job below)
+   sets it `canceled`, with `ends_at` = when Mollie canceled it.
+
+Webhooks can arrive late and out of order, so payments are ordered by Mollie's `createdAt`: a paid
+payment only clears a failure created before it, and a failed payment is ignored once a paid
+renewal created after it has been seen.
+
+The payment-failed email gets `pay_customer`, `pay_subscription`, `mollie_payment_id` and
+`mollie_failure_reason` as mailer params. Pay's default template needs only `pay_customer` and
+links to `root_url`; point customers to your own billing page by overriding
+`app/views/pay/user_mailer/payment_failed.html.erb`. A customer updates their card with
+`checkout(mode: :setup)`.
+
+### Reconciliation job
+
+Mollie sends webhooks only for payments, never for changes to a subscription itself, so a
+subscription Mollie canceled after failed retries, or one canceled or changed in the Mollie
+dashboard, would otherwise only show up in Pay at its next payment, or never.
+`Pay::Mollie::SyncSubscriptionsJob` syncs every Mollie subscription that isn't ended (`active`,
+`trialing`, `past_due`, `incomplete`, or on its grace period). It waits
+`Pay::Mollie::SyncSubscriptionsJob.sync_delay` seconds (default 0.2) between Mollie calls, and
+logs and skips subscriptions that fail to sync. Run it daily:
+
+```yaml
+# config/recurring.yml (Solid Queue)
+production:
+  sync_mollie_subscriptions:
+    class: Pay::Mollie::SyncSubscriptionsJob
+    schedule: every day at 4am
+```
+
+```ruby
+# config/initializers/sidekiq.rb (sidekiq-cron, with Active Job's Sidekiq adapter)
+Sidekiq.configure_server do |config|
+  config.on(:startup) do
+    Sidekiq::Cron::Job.create(
+      name: "Sync Mollie subscriptions",
+      cron: "0 4 * * *",
+      class: "Pay::Mollie::SyncSubscriptionsJob",
+      active_job: true
+    )
+  end
+end
+```
+
+To sync one customer's subscriptions, pass its Mollie customer id (the Pay customer's
+`processor_id`):
+
+```ruby
+Pay::Mollie::SyncSubscriptionsJob.perform_later(customer_id: user.payment_processor.processor_id)
+```
 
 ## How pay-mollie plugs into Pay
 
