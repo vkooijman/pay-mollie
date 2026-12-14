@@ -306,7 +306,8 @@ How Mollie's statuses show up in Pay:
 | `active` | `active` | stays `past_due` while a failed renewal payment is unresolved |
 | `suspended` (mandate became invalid) | `past_due` | |
 | `canceled` / `completed`, canceled through Pay | `active` until `ends_at`, then `canceled` | access until the paid-through date: `on_grace_period?` is true |
-| `canceled` / `completed`, canceled by Mollie | `canceled` | `ends_at` = when Mollie canceled it; Mollie cancels a subscription after its failed retries |
+| `canceled` / `completed`, canceled outside the app (Mollie dashboard, API) while `active` and paid | `active` until the end of the paid-through day, then `canceled` | `ends_at` = the end of the day of `current_period_end`, as with `cancel`: Mollie stops future payments, the paid period still counts |
+| `canceled` / `completed`, canceled by Mollie (or after the paid period) | `canceled` | `ends_at` = when Mollie canceled it; Mollie cancels a subscription after its failed retries |
 
 The current period ends on Mollie's next payment date and starts one interval before it.
 Mollie subscriptions can't be paused: `pause` and `unpause` raise `Pay::NotSupportedError`.
@@ -396,7 +397,8 @@ links to `root_url`; point customers to your own billing page by overriding
 
 Mollie sends webhooks only for payments, never for changes to a subscription itself, so a
 subscription Mollie canceled after failed retries, or one canceled or changed in the Mollie
-dashboard, would otherwise only show up in Pay at its next payment, or never.
+dashboard, would otherwise only show up in Pay at its next payment, or never. (A subscription
+canceled in the dashboard keeps access until the end of its paid period, like `cancel`.)
 `Pay::Mollie::SyncSubscriptionsJob` syncs every Mollie subscription that isn't ended (`active`,
 `trialing`, `past_due`, `incomplete`, or on its grace period). It waits
 `Pay::Mollie::SyncSubscriptionsJob.sync_delay` seconds (default 0.2) between Mollie calls, and

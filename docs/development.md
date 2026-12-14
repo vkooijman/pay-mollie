@@ -116,8 +116,10 @@ checkout lets you choose each payment's outcome. Record the run in the results t
 
    Replaying a notification changes nothing: handle an already processed payment on the Activity
    page twice; no new charge and no second email.
-10. **Canceled in the Mollie dashboard.** Mollie sends no webhook for that. Billing → Run
-    reconciliation job: the subscription is canceled.
+10. **Canceled outside the app.** Cancel a subscription in the Mollie dashboard, or with
+    `Mollie::Customer::Subscription.delete` (as on 2026-12-14). Mollie sends no webhook for that.
+    Billing → Run reconciliation job: the subscription keeps access until the end of its paid-through
+    day (grace period, like Cancel) and is canceled after that.
 
 ### Results
 
