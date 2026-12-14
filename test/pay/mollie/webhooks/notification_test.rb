@@ -167,15 +167,6 @@ class Pay::Mollie::Webhooks::NotificationTest < ActiveSupport::TestCase
     assert_empty calls[:payment_method_sync]
   end
 
-  test "works while the methods of other issues are not defined yet" do
-    stub_payment(:payment_recurring, id: RENEWAL, status: "failed")
-
-    without_webhook_hooks do
-      events = capture_events("mollie.payment") { @notification.call({"id" => RENEWAL}) }
-      assert_equal ["mollie.payment.failed"], events.map(&:first)
-    end
-  end
-
   test "fires a named event for each payment status" do
     Pay::Mollie::Webhooks::Notification::STATUSES.each do |status|
       stub_payment(:payment, status: status)
@@ -228,6 +219,22 @@ class Pay::Mollie::Webhooks::NotificationTest < ActiveSupport::TestCase
     stub_payment(:payment, amountRefunded: {value: "19.99", currency: "EUR"})
     events = capture_events("mollie.payment.refunded") { record_webhook_hooks { @notification.call({"id" => FIRST_PAYMENT}) } }
     assert_equal 1, events.size
+  end
+
+  test "fires refunded for a new pending refund, and not again when Mollie processes it" do
+    charge = create_charge(amount_refunded: 0)
+    pending = {"_embedded" => {"refunds" => [mollie_json(:refund, amount: {value: "5.00", currency: "EUR"}, status: "pending")]}}
+    stub_mollie(:get, "payments/#{FIRST_PAYMENT}", response: mollie_json(:payment).merge(pending), query: {embed: "refunds,chargebacks"})
+
+    events = capture_events("mollie.payment.refunded") { record_webhook_hooks { @notification.call({"id" => FIRST_PAYMENT}) } }
+    assert_equal 1, events.size
+
+    charge.update!(amount_refunded: 5_00)
+    processed = {"_embedded" => {"refunds" => [mollie_json(:refund, amount: {value: "5.00", currency: "EUR"}, status: "refunded")]}}
+    stub_mollie(:get, "payments/#{FIRST_PAYMENT}", response: mollie_json(:payment, amountRefunded: {value: "5.00", currency: "EUR"}).merge(processed), query: {embed: "refunds,chargebacks"})
+
+    events = capture_events("mollie.payment.refunded") { record_webhook_hooks { @notification.call({"id" => FIRST_PAYMENT}) } }
+    assert_empty events
   end
 
   test "fires no refunded event for a payment without refunds" do

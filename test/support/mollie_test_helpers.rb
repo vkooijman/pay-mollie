@@ -4,6 +4,8 @@
 # exactly as Mollie sends them (camelCase keys).
 module MollieTestHelpers
   MOLLIE_API = "https://api.mollie.com/v2".freeze
+  # The query of a payment fetched for a charge (Pay::Mollie::Charge.refunded_amount needs its refunds)
+  PAYMENT_WITH_REFUNDS = {embed: "refunds"}.freeze
 
   # The parsed JSON of a Mollie fixture, with overrides deep-merged in (camelCase or snake_case keys).
   #
@@ -37,8 +39,13 @@ module MollieTestHelpers
   end
 
   # Stubs a Mollie API error response.
-  def stub_mollie_error(method, path, status:, title: "Error", detail: "Something went wrong", field: nil)
-    stub_request(method, "#{MOLLIE_API}/#{path}").to_return(
+  #
+  # Payments that become charges are fetched with their refunds embedded: stub them with
+  # `query: PAYMENT_WITH_REFUNDS`.
+  def stub_mollie_error(method, path, status:, title: "Error", detail: "Something went wrong", field: nil, query: nil)
+    request = stub_request(method, "#{MOLLIE_API}/#{path}")
+    request = request.with(query: query) if query
+    request.to_return(
       status: status,
       body: {status: status, title: title, detail: detail, field: field}.compact.to_json,
       headers: {"Content-Type" => "application/hal+json"}

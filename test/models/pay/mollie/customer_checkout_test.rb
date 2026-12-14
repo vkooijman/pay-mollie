@@ -85,12 +85,12 @@ class Pay::Mollie::CustomerCheckoutTest < ActiveSupport::TestCase
   end
 
   test "complete_checkout hands a paid checkout payment to the customer's handler" do
-    with_customer_method(:complete_subscription_checkout, ->(payment) { [:subscription, id, payment.id] }) do
+    with_customer_method(:complete_subscription_checkout, ->(payment) { [:subscription, @pay_customer.id, payment.id] }) do
       payment = mollie_object(::Mollie::Payment, :payment)
       assert_equal [:subscription, @pay_customer.id, "tr_7UhSN1zuXS"], Pay::Mollie.complete_checkout(payment)
     end
 
-    with_customer_method(:complete_setup_checkout, ->(payment) { [:setup, id] }) do
+    with_customer_method(:complete_setup_checkout, ->(_payment) { [:setup, @pay_customer.id] }) do
       payment = mollie_object(::Mollie::Payment, :payment, metadata: {pay_checkout: "setup"})
       assert_equal [:setup, @pay_customer.id], Pay::Mollie.complete_checkout(payment)
     end
@@ -107,17 +107,11 @@ class Pay::Mollie::CustomerCheckoutTest < ActiveSupport::TestCase
 
   private
 
-  # Defines (or replaces) an instance method of Pay::Mollie::Customer for the block
-  def with_customer_method(name, body)
-    klass = Pay::Mollie::Customer
-    original = klass.instance_method(name) if klass.method_defined?(name)
-    klass.define_method(name, &body)
-    yield
-  ensure
-    if original
-      klass.define_method(name, original)
-    else
-      klass.remove_method(name)
-    end
+  # Runs the block with the Pay customer that Pay::Mollie.complete_checkout looks up answering
+  # `name` through `body`
+  def with_customer_method(name, body, &block)
+    pay_customer = @pay_customer
+    finder = ->(**conditions) { pay_customer if conditions == {processor: "mollie", processor_id: pay_customer.processor_id} }
+    Pay::Customer.stub(:find_by, finder) { pay_customer.stub(name, body, &block) }
   end
 end

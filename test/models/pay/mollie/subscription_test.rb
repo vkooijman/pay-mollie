@@ -268,6 +268,44 @@ class Pay::Mollie::SubscriptionTest < ActiveSupport::TestCase
     end
   end
 
+  test "a subscription canceled outside the app keeps access until the end of its paid period" do
+    existing = create_pay_subscription(current_period_start: Time.zone.parse("2027-01-12"), current_period_end: Time.zone.parse("2027-02-12"))
+    paid_through = Time.zone.parse("2027-02-12").end_of_day.change(usec: 0)
+
+    travel_to Time.zone.parse("2027-02-03 10:00") do
+      Pay::Mollie::Subscription.sync("sub_rVKGtNd6s3", object: mollie_subscription(:subscription_canceled))
+
+      existing.reload
+      assert_equal "active", existing.status
+      assert_equal paid_through, existing.ends_at
+      assert existing.on_grace_period?
+      assert @pay_customer.subscribed?
+
+      Pay::Mollie::Subscription.sync("sub_rVKGtNd6s3", object: mollie_subscription(:subscription_canceled))
+      assert_equal paid_through, existing.reload.ends_at
+    end
+
+    travel_to paid_through + 1.second do
+      Pay::Mollie::Subscription.sync("sub_rVKGtNd6s3", object: mollie_subscription(:subscription_canceled))
+
+      existing.reload
+      assert_equal "canceled", existing.status
+      assert_equal paid_through, existing.ends_at
+      refute @pay_customer.subscribed?
+    end
+  end
+
+  test "a subscription canceled outside the app after its paid period is canceled at once" do
+    existing = create_pay_subscription(current_period_end: Time.zone.parse("2027-01-12"))
+
+    travel_to Time.zone.parse("2027-02-03 10:00") do
+      Pay::Mollie::Subscription.sync("sub_rVKGtNd6s3", object: mollie_subscription(:subscription_canceled))
+
+      assert_equal "canceled", existing.reload.status
+      assert_equal Time.parse("2027-02-03T09:15:00+00:00"), existing.ends_at
+    end
+  end
+
   test "a subscription Mollie canceled after failed retries is canceled at once" do
     existing = create_pay_subscription(status: "past_due", data: {"mollie_failed_payment_id" => "tr_Failed01"})
 
@@ -327,6 +365,20 @@ class Pay::Mollie::SubscriptionTest < ActiveSupport::TestCase
   end
 
   # == sync: current period
+
+  test "sync keeps the period start when the interval changes but the next payment date doesn't" do
+    create_pay_subscription(processor_plan: "daily", current_period_start: Time.zone.parse("2027-01-11"), current_period_end: Time.zone.parse("2027-01-12"))
+
+    subscription = Pay::Mollie::Subscription.sync("sub_rVKGtNd6s3", object: mollie_subscription(interval: "1 month", next_payment_date: "2027-01-12"))
+
+    assert_equal Time.zone.parse("2027-01-11"), subscription.current_period_start
+    assert_equal Time.zone.parse("2027-01-12"), subscription.current_period_end
+
+    renewed = Pay::Mollie::Subscription.sync("sub_rVKGtNd6s3", object: mollie_subscription(interval: "1 month", next_payment_date: "2027-02-12"))
+
+    assert_equal Time.zone.parse("2027-01-12"), renewed.current_period_start
+    assert_equal Time.zone.parse("2027-02-12"), renewed.current_period_end
+  end
 
   {
     ["1 month", "2027-01-12"] => "2026-12-12",

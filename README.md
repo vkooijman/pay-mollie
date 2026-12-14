@@ -12,7 +12,7 @@ for every call to Mollie.
 
 - Pay 13 (`>= 13.0, < 14`)
 - mollie-api-ruby 4.19 or later 4.x
-- Rails 7.1 or later, Ruby 3.2 or later
+- Rails 8.0 or later, Ruby 3.2 or later
 
 ## Installation
 
@@ -134,7 +134,7 @@ Then it fires events you can subscribe to with Pay's webhook API. The payload is
 | Event | When |
 | --- | --- |
 | `mollie.payment.open`, `.pending`, `.paid`, `.failed`, `.expired`, `.canceled` | On every notification, for the payment's current status |
-| `mollie.payment.refunded` | The refunded amount differs from the Pay charge's `amount_refunded` (or the payment has a refund and no Pay charge yet) |
+| `mollie.payment.refunded` | The refunded amount (refunds that haven't failed or been canceled) differs from the Pay charge's `amount_refunded` (or the payment has a refund and no Pay charge yet). A refund made with `refund!` is already counted, so its webhooks don't fire it again. |
 | `mollie.payment.charged_back` | The charged-back amount differs from the Pay charge's (or the payment has a chargeback and no Pay charge yet) |
 | `mollie.subscription.past_due` | A renewal payment failed. Fired once per failed payment, with the **Pay subscription** as payload (synced; it may already be `canceled` when Mollie gave up) |
 
@@ -184,10 +184,16 @@ charge.refund!                                # refund what is left
 charge.refund!(5_00, description: "Goodwill") # partial refund, in subunits
 ```
 
-`refund!` refuses to refund more than `amount - amount_refunded`, asks Mollie for the refund,
+`refund!` refuses to refund more than Mollie's `amountRemaining`, asks Mollie for the refund,
 syncs the charge from Mollie and sends Pay's refund email (`Pay.emails.refund`). It returns the
-Mollie refund. Mollie finishes refunds later, so `amount_refunded` follows Mollie: the payment's
-webhooks sync it again as the refund and any chargebacks progress. `capture` and `authorize` raise
+Mollie refund.
+
+`amount_refunded` counts a refund from the moment it is created, as Stripe (and so Pay) does:
+every refund of the payment that hasn't failed or been canceled, also while Mollie still has it
+queued or pending. Mollie's own `amountRefunded` only counts refunds it has processed, which in
+test mode can take a while. The payment's webhooks sync the charge again as refunds and
+chargebacks progress, so a refund Mollie fails or cancels stops counting. Refunds made in the
+Mollie dashboard count once their webhook arrives. `capture` and `authorize` raise
 `Pay::NotSupportedError`.
 
 ### Payment methods
@@ -253,6 +259,13 @@ end
   moves every active Mollie subscription of the customer to the new mandate. Doing it twice
   changes nothing. If the customer chose an even newer card in the meantime, that card stays the
   default.
+- **A mandate that isn't valid yet:** Mollie can report the payment paid a moment before the new
+  mandate turns from `pending` to `valid`, and won't move subscriptions to a pending mandate.
+  pay-mollie then fetches the mandate again for up to
+  `Pay::Mollie::CompleteSetupCheckoutJob.mandate_wait` seconds (default 5); if it is still pending,
+  `Pay.sync(params)` returns the paid `::Mollie::Payment` (show "processing") and
+  `Pay::Mollie::CompleteSetupCheckoutJob` finishes the update in the background. Run an Active Job
+  backend for it.
 - **No charge:** the €0.00 payment does not become a `Pay::Charge`.
 - **Past due subscriptions** keep their status. Mollie retries a failed renewal on the
   subscription's mandate, which is now the new card; when a retry is paid, the subscription
@@ -293,7 +306,8 @@ How Mollie's statuses show up in Pay:
 | `active` | `active` | stays `past_due` while a failed renewal payment is unresolved |
 | `suspended` (mandate became invalid) | `past_due` | |
 | `canceled` / `completed`, canceled through Pay | `active` until `ends_at`, then `canceled` | access until the paid-through date: `on_grace_period?` is true |
-| `canceled` / `completed`, canceled by Mollie | `canceled` | `ends_at` = when Mollie canceled it; Mollie cancels a subscription after its failed retries |
+| `canceled` / `completed`, canceled outside the app (Mollie dashboard, API) while `active` and paid | `active` until the end of the paid-through day, then `canceled` | `ends_at` = the end of the day of `current_period_end`, as with `cancel`: Mollie stops future payments, the paid period still counts |
+| `canceled` / `completed`, canceled by Mollie (or after the paid period) | `canceled` | `ends_at` = when Mollie canceled it; Mollie cancels a subscription after its failed retries |
 
 The current period ends on Mollie's next payment date and starts one interval before it.
 Mollie subscriptions can't be paused: `pause` and `unpause` raise `Pay::NotSupportedError`.
@@ -383,7 +397,8 @@ links to `root_url`; point customers to your own billing page by overriding
 
 Mollie sends webhooks only for payments, never for changes to a subscription itself, so a
 subscription Mollie canceled after failed retries, or one canceled or changed in the Mollie
-dashboard, would otherwise only show up in Pay at its next payment, or never.
+dashboard, would otherwise only show up in Pay at its next payment, or never. (A subscription
+canceled in the dashboard keeps access until the end of its paid period, like `cancel`.)
 `Pay::Mollie::SyncSubscriptionsJob` syncs every Mollie subscription that isn't ended (`active`,
 `trialing`, `past_due`, `incomplete`, or on its grace period). It waits
 `Pay::Mollie::SyncSubscriptionsJob.sync_delay` seconds (default 0.2) between Mollie calls, and
@@ -452,9 +467,8 @@ The Mollie subscription carries `metadata.pay_first_payment_id`. If Mollie creat
 the Pay subscription failed (the transaction rolled back), the next attempt adopts that Mollie
 subscription instead of creating a second one, so the customer is never charged twice.
 
-The row lock needs a database with row locks: PostgreSQL, MySQL, or SQLite on Rails 8 (which
-starts transactions with `BEGIN IMMEDIATE`). On Rails 7.2 with SQLite, two completions at the same
-moment can fail with `SQLite3::BusyException`; the webhook's retry then finishes the checkout.
+The lock works on PostgreSQL and MySQL (row locks) and on SQLite (Rails starts SQLite
+transactions with `BEGIN IMMEDIATE`, so writers wait for each other).
 
 The return page shows whatever `Pay.sync` returns for the payment id in the URL. pay-mollie never
 attaches a payment to another customer's records, but check that the returned subscription or
@@ -511,7 +525,7 @@ mollie-api-ruby error as `cause`.
 bundle install
 bin/rails db:schema:load RAILS_ENV=test   # once
 bundle exec rake                          # standard + tests
-RAILS_VERSION=7.2 bundle exec rake test   # another Rails version
+RAILS_VERSION=8.0 bundle exec rake test   # another Rails version
 ```
 
 Tests use WebMock and VCR cassettes recorded against Mollie test mode. Tests whose cassette is
@@ -523,6 +537,10 @@ MOLLIE_API_KEY=test_… bin/rails test test/models/pay/mollie/customer_test.rb
 ```
 
 Cassettes never contain the key: it is filtered out, and recording with a `live_` key is refused.
+
+To try everything by hand against Mollie test mode, the dummy app has demo pages and a
+`test/dummy/bin/dev` script that starts them behind a cloudflared tunnel; see
+[docs/development.md](docs/development.md).
 
 ## License
 

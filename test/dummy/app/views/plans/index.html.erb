@@ -1,0 +1,20 @@
+<h1>Plans</h1>
+<p class="muted">
+  Subscribing opens Mollie's test checkout for the first period; pick the outcome there (paid, failed, canceled, expired).
+  The daily plans renew every day, so renewals can be seen within the test.
+</p>
+
+<div class="cards">
+  <% @plans.each do |id, plan| %>
+    <div class="card">
+      <strong><%= plan[:description] %></strong><br>
+      <%= Pay::Currency.format(plan[:amount], currency: plan[:currency]) %> every <%= plan[:interval] %>
+      <div class="muted"><code><%= id %></code></div>
+      <%= form_with url: checkouts_path do |f| %>
+        <%= f.hidden_field :plan, value: id %>
+        <%= f.number_field :quantity, value: 1, min: 1, title: "quantity" %>
+        <button class="primary">Subscribe</button>
+      <% end %>
+    </div>
+  <% end %>
+</div>

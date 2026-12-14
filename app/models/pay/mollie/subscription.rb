@@ -166,7 +166,13 @@ module Pay
           trial_ends_at: nil
         }
         attributes[:payment_method_id] = object.mandate_id if object.mandate_id.present?
-        attributes.merge!(period_attributes(object.next_payment_date, object.interval))
+        period = period_attributes(object.next_payment_date, object.interval)
+        # The period didn't move (for example a swap to another interval): it still began when it
+        # began, not one new interval before its end
+        if period.any? && pay_subscription&.current_period_start && pay_subscription.current_period_end == period[:current_period_end]
+          period = period.except(:current_period_start)
+        end
+        attributes.merge!(period)
         attributes.merge!(status_attributes(object, pay_subscription))
       end
 
@@ -176,6 +182,9 @@ module Pay
       #
       # A canceled or completed Mollie subscription has no next payment date; the local period
       # is kept then.
+      #
+      # {attributes_for} keeps the local start while the end doesn't change, so changing the
+      # interval mid-period doesn't move the start of the period the customer already paid for.
       #
       # @api private
       # @param next_payment_date [Date, nil]
@@ -209,8 +218,14 @@ module Pay
       #     date, stored the way Pay's Stripe and Lemon Squeezy processors store it, so `active?`,
       #     `subscribed?` and `on_grace_period?` are true until then;
       #   - `ends_at` set and passed → `canceled`;
-      #   - no `ends_at` (Mollie canceled it, for example after failed retries, or it completed)
-      #     → `canceled`, with `ends_at` = Mollie's `canceledAt`, or now.
+      #   - no `ends_at`, the local status `active` and its period not over yet (canceled outside
+      #     the app, for example in the Mollie dashboard or through the API) → the same grace
+      #     period as a `cancel`: `ends_at` = the end of the paid-through day (the day of
+      #     `current_period_end`), status kept until then. Mollie stops future payments, but the
+      #     period is paid;
+      #   - otherwise no `ends_at` (Mollie canceled it after failed retries, so the period wasn't
+      #     paid, or there is no known period) → `canceled`, with `ends_at` = Mollie's
+      #     `canceledAt`, or now.
       #
       # @api private
       # @param object [::Mollie::Subscription]
@@ -225,7 +240,12 @@ module Pay
         when "canceled", "completed"
           ends_at = pay_subscription&.ends_at
           if ends_at.nil?
-            {status: "canceled", ends_at: object.canceled_at || Time.current}
+            paid_through = paid_period_end(pay_subscription)
+            if paid_through&.future?
+              {status: "active", ends_at: paid_through}
+            else
+              {status: "canceled", ends_at: object.canceled_at || Time.current}
+            end
           elsif ends_at.future?
             {status: active_status(pay_subscription)}
           else
@@ -234,6 +254,16 @@ module Pay
         else
           {status: STATUSES.fetch(object.status, object.status)}
         end
+      end
+
+      # The end of the paid-through day of an active subscription (as {#cancel} sets `ends_at`),
+      # from its local `current_period_end`; nil for other statuses or without a period.
+      #
+      # @api private
+      def self.paid_period_end(pay_subscription)
+        return unless pay_subscription&.status == "active" && pay_subscription.current_period_end
+
+        pay_subscription.current_period_end.in_time_zone.to_date.in_time_zone.end_of_day.change(usec: 0)
       end
 
       # `active`, or `past_due` while [pay-mollie] 9 has recorded a failed renewal payment.
@@ -261,7 +291,7 @@ module Pay
         (metadata.is_a?(Hash) || metadata.is_a?(OpenStruct)) ? metadata.to_h.deep_stringify_keys : {}
       end
 
-      private_class_method :period_attributes, :status_attributes, :active_status, :superseded?, :metadata_hash
+      private_class_method :period_attributes, :status_attributes, :paid_period_end, :active_status, :superseded?, :metadata_hash
 
       # The Mollie subscription, fetched through its customer and memoised.
       #

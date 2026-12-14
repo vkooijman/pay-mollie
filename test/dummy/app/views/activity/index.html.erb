@@ -1,0 +1,39 @@
+<h1>Activity</h1>
+<p class="muted">
+  Kept in memory since the server started. Webhook URL:
+  <code><%= @webhook_url %></code>
+</p>
+
+<h2>Handle a payment as its webhook would</h2>
+<%= form_with url: activity_notify_path, class: "actions" do |f| %>
+  <%= f.text_field :id, placeholder: "tr_…", required: true %>
+  <button>Handle</button>
+<% end %>
+
+<h2>Events</h2>
+<% if @events.none? %>
+  <p class="muted">No webhook events yet.</p>
+<% else %>
+  <table>
+    <tr><th>Time</th><th>Event</th><th>Payload</th></tr>
+    <% @events.each do |event| %>
+      <tr>
+        <td class="muted"><%= event[:at].strftime("%H:%M:%S") %></td>
+        <td><code><%= event[:name] %></code></td>
+        <td class="muted"><%= event[:summary] %></td>
+      </tr>
+    <% end %>
+  </table>
+<% end %>
+
+<h2>Emails</h2>
+<% if @mails.none? %>
+  <p class="muted">No emails sent yet.</p>
+<% else %>
+  <% @mails.each do |mail| %>
+    <details>
+      <summary><strong><%= mail.subject %></strong> <span class="muted">to <%= Array(mail.to).join(", ") %> · <%= mail.date&.strftime("%H:%M:%S") %></span></summary>
+      <pre><%= (mail.text_part || mail).body.decoded.then { |body| mail.text_part ? body : strip_tags(body) }.squeeze("\n") %></pre>
+    </details>
+  <% end %>
+<% end %>

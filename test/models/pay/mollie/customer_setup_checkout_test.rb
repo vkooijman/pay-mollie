@@ -3,6 +3,7 @@ require "test_helper"
 # Pay::Mollie::Customer#checkout(mode: :setup) and #complete_setup_checkout ([pay-mollie] 8)
 class Pay::Mollie::CustomerSetupCheckoutTest < ActiveSupport::TestCase
   include MollieWebhookTestHelpers
+  include ActiveJob::TestHelper
 
   CUSTOMER_ID = "cst_8wmqcHMN4U"
   OLD_MANDATE = "mdt_h3gAaD5zP"
@@ -125,6 +126,70 @@ class Pay::Mollie::CustomerSetupCheckoutTest < ActiveSupport::TestCase
     assert_equal 1, patches.size, "the subscription is moved once"
   end
 
+  test "completing a setup checkout moves the local subscriptions to the new mandate too" do
+    create_old_payment_method
+    subscription = create_subscription(status: "active", object: nil, processor_id: "sub_rVKGtNd6s3", payment_method_id: OLD_MANDATE)
+    stub_new_mandate
+    stub_subscriptions
+
+    @pay_customer.complete_setup_checkout(setup_payment)
+
+    assert_equal NEW_MANDATE, subscription.reload.payment_method_id
+  end
+
+  test "completing a setup checkout waits for a mandate Mollie hasn't marked valid yet" do
+    create_old_payment_method
+    mandate = stub_request(:get, "#{MollieTestHelpers::MOLLIE_API}/customers/#{CUSTOMER_ID}/mandates/#{NEW_MANDATE}")
+      .to_return(mandate_response(status: "pending"), mandate_response(status: "pending"), mandate_response(status: "valid"))
+    patches = stub_subscriptions
+    sleeps = 0
+
+    payment_method = with_mandate_wait(5) do
+      @pay_customer.stub(:sleep, ->(_seconds) { sleeps += 1 }) { @pay_customer.complete_setup_checkout(setup_payment) }
+    end
+
+    assert_requested mandate, times: 3
+    assert_equal 2, sleeps
+    assert payment_method.default?
+    assert_equal [{"mandateId" => NEW_MANDATE}], patches
+  end
+
+  test "completing a setup checkout whose mandate stays pending finishes it in a job" do
+    old = create_old_payment_method
+    stub_new_mandate(status: "pending")
+    patches = stub_subscriptions
+
+    result = with_mandate_wait(0) { @pay_customer.complete_setup_checkout(setup_payment) }
+
+    assert_nil result
+    assert_enqueued_with job: Pay::Mollie::CompleteSetupCheckoutJob, args: [SETUP_PAYMENT]
+    assert_empty patches
+    assert old.reload.default?
+    assert_equal "pending", @pay_customer.payment_methods.find_by!(processor_id: NEW_MANDATE).mandate_status
+    assert_raises(Pay::Mollie::CompleteSetupCheckoutJob::MandatePending) do
+      with_mandate_wait(0) { @pay_customer.complete_setup_checkout(setup_payment, defer: false) }
+    end
+  end
+
+  test "the job retries while the mandate is pending and finishes the checkout once it is valid" do
+    create_old_payment_method
+    stub_mollie(:get, "payments/#{SETUP_PAYMENT}", response: setup_payment_json)
+    stub_request(:get, "#{MollieTestHelpers::MOLLIE_API}/customers/#{CUSTOMER_ID}/mandates/#{NEW_MANDATE}")
+      .to_return(mandate_response(status: "pending"), mandate_response(status: "valid"))
+    patches = stub_subscriptions
+
+    with_mandate_wait(0) do
+      Pay::Mollie::CompleteSetupCheckoutJob.perform_now(SETUP_PAYMENT)
+      assert_enqueued_with job: Pay::Mollie::CompleteSetupCheckoutJob, args: [SETUP_PAYMENT]
+      assert_empty patches
+
+      perform_enqueued_jobs
+    end
+
+    assert_equal NEW_MANDATE, @pay_customer.reload.default_payment_method.processor_id
+    assert_equal [{"mandateId" => NEW_MANDATE}], patches
+  end
+
   test "complete_checkout returns the payment method of a paid setup payment" do
     stub_new_mandate
     stub_subscriptions
@@ -218,6 +283,20 @@ class Pay::Mollie::CustomerSetupCheckoutTest < ActiveSupport::TestCase
   def create_subscription(status:, object:, processor_id: "sub_#{SecureRandom.hex(4)}", processor_plan: "basic_monthly", **attributes)
     @pay_customer.subscriptions.create!(name: "default", processor_id: processor_id, processor_plan: processor_plan,
       status: status, quantity: 1, object: object, **attributes)
+  end
+
+  def mandate_response(**overrides)
+    body = mollie_json(:mandate, id: NEW_MANDATE, createdAt: "2026-12-14T09:00:00+00:00", signatureDate: "2026-12-14",
+      details: {cardNumber: "4242", cardLabel: "Visa", cardExpiryDate: "2031-03-31"}, **overrides)
+    {status: 200, body: body.to_json, headers: {"Content-Type" => "application/hal+json"}}
+  end
+
+  def with_mandate_wait(seconds)
+    previous = Pay::Mollie::CompleteSetupCheckoutJob.mandate_wait
+    Pay::Mollie::CompleteSetupCheckoutJob.mandate_wait = seconds
+    yield
+  ensure
+    Pay::Mollie::CompleteSetupCheckoutJob.mandate_wait = previous
   end
 
   def stub_new_mandate(**overrides)

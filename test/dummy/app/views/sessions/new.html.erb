@@ -1,0 +1,17 @@
+<h1>Sign in</h1>
+<p class="muted">The demo has no passwords: pick a user or make one. Each user is one Mollie customer.</p>
+
+<%= form_with url: session_path, class: "actions" do |f| %>
+  <%= f.email_field :email, placeholder: "email", required: true %>
+  <%= f.text_field :name, placeholder: "name (optional)" %>
+  <button class="primary">Sign in</button>
+<% end %>
+
+<% if @users.any? %>
+  <h2>Existing users</h2>
+  <div class="actions">
+    <% @users.each do |user| %>
+      <%= button_to user.email, session_path(email: user.email) %>
+    <% end %>
+  </div>
+<% end %>

@@ -138,20 +138,22 @@ module Pay
       # Makes this mandate the customer's default payment method. Safe to run twice.
       #
       # First moves every **active** Mollie subscription of the customer to this mandate
-      # (`mandateId`); subscriptions already on it are left alone. Then records the choice in the
-      # customer's `data` (`mollie_default_mandate_id`), so later syncs keep it, and flips the local
-      # `default` flags.
+      # (`mandateId`; the local subscriptions' `payment_method_id` follows); subscriptions already
+      # on it are left alone. Then records the choice in the customer's `data`
+      # (`mollie_default_mandate_id`), so later syncs keep it, and flips the local `default` flags.
       #
       # @return [Pay::Mollie::PaymentMethod] self
       # @raise [Pay::Mollie::Error] when Mollie rejects a call; the local choice is then unchanged
       def make_default!
         customer_id = mollie_customer_id
         mollie_subscriptions = self.class.all_pages(::Mollie::Customer::Subscription.all(customer_id: customer_id, limit: 250))
-        mollie_subscriptions.each do |subscription|
+        moved = mollie_subscriptions.filter_map do |subscription|
           next unless subscription.active? && subscription.mandate_id != processor_id
 
           ::Mollie::Customer::Subscription.update(subscription.id, customer_id: customer_id, mandate_id: processor_id)
+          subscription.id
         end
+        customer.subscriptions.where(processor_id: moved).update_all(payment_method_id: processor_id, updated_at: Time.current) if moved.any?
 
         customer.update!(mollie_default_mandate_id: processor_id)
         self.class.refresh_default(customer)

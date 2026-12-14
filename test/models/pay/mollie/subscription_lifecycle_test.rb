@@ -476,7 +476,8 @@ class Pay::Mollie::SubscriptionLifecycleTest < ActiveSupport::TestCase
     assert_equal 2, subscription.quantity
     assert_equal "active", subscription.status
     assert_equal Time.zone.parse("2027-01-12"), subscription.current_period_end
-    assert_equal Time.zone.parse("2026-01-12"), subscription.current_period_start
+    # The paid month keeps its start; the yearly interval applies from the next payment
+    assert_equal Time.zone.parse("2026-12-12"), subscription.current_period_start
   end
 
   test "swap keeps the next payment date when Mollie moves it after an interval change" do

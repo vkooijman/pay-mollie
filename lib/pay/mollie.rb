@@ -173,7 +173,7 @@ module Pay
       return unless pay_customer
 
       handler = {"subscription" => :complete_subscription_checkout, "setup" => :complete_setup_checkout}[kind]
-      if handler.nil? || !pay_customer.respond_to?(handler)
+      if handler.nil?
         Rails.logger.info "[Pay] Not completing Mollie checkout #{payment.id}: pay_checkout #{kind.inspect} isn't handled"
         return
       end

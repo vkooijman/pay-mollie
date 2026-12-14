@@ -11,7 +11,8 @@ end
 DUMMY_PLANS = {
   "basic_monthly" => {amount: 19_99, currency: "EUR", interval: "1 month", description: "Basic (monthly)"},
   "basic_yearly" => {amount: 199_00, currency: "EUR", interval: "12 months", description: "Basic (yearly)"},
-  "daily" => {amount: 1_00, currency: "EUR", interval: "1 day", description: "Daily test plan"}
+  "daily" => {amount: 1_00, currency: "EUR", interval: "1 day", description: "Daily test plan"},
+  "daily_plus" => {amount: 2_00, currency: "EUR", interval: "1 day", description: "Daily plus test plan"}
 }.freeze
 
 Pay::Mollie.plan_resolver = ->(processor_plan) { DUMMY_PLANS[processor_plan] }

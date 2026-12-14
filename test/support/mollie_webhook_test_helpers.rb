@@ -1,6 +1,5 @@
 # Stand-ins for the methods the webhook dispatcher (Pay::Mollie::Webhooks::Notification) routes to.
-# They belong to other issues ([pay-mollie] 3, 4, 5, 7 and 9) and may not exist yet; these helpers
-# replace them whether or not they exist, so webhook tests only test the routing.
+# Replacing them lets the webhook tests test only the routing.
 module MollieWebhookTestHelpers
   # The dispatcher's hooks by name: [receiver, method]
   WEBHOOK_HOOKS = {
@@ -24,12 +23,6 @@ module MollieWebhookTestHelpers
     calls
   end
 
-  # Makes the hooks look undefined (`respond_to?` is false), as they are until their issues land.
-  def without_webhook_hooks(&block)
-    by_receiver = WEBHOOK_HOOKS.values.group_by(&:first).transform_values { |pairs| pairs.map(&:last) }
-    hide_methods(by_receiver.to_a, &block)
-  end
-
   private
 
   def replace_webhook_hooks(hooks, calls, implementations, &block)
@@ -40,31 +33,6 @@ module MollieWebhookTestHelpers
       calls[name] << [args, kwargs]
       implementations[name]&.call(*args, **kwargs)
     }
-    with_singleton_method(receiver, method, recorder) { replace_webhook_hooks(rest, calls, implementations, &block) }
-  end
-
-  # Defines (or stubs, once the method exists) a singleton method for the duration of the block.
-  def with_singleton_method(receiver, method, callable, &block)
-    if receiver.respond_to?(method)
-      receiver.stub(method, callable, &block)
-    else
-      receiver.define_singleton_method(method) { |*args, **kwargs| callable.call(*args, **kwargs) }
-      begin
-        yield
-      ensure
-        receiver.singleton_class.remove_method(method)
-      end
-    end
-  end
-
-  # One respond_to? stub per receiver: Minitest can't nest stubs of the same method on one object.
-  def hide_methods(receivers, &block)
-    return yield if receivers.empty?
-
-    (receiver, methods), *rest = receivers
-    original = receiver.method(:respond_to?)
-    receiver.stub(:respond_to?, ->(name, *args) { !methods.include?(name.to_sym) && original.call(name, *args) }) do
-      hide_methods(rest, &block)
-    end
+    receiver.stub(method, recorder) { replace_webhook_hooks(rest, calls, implementations, &block) }
   end
 end

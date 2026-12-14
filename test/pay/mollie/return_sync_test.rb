@@ -9,7 +9,7 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   end
 
   test "Pay.sync completes a paid subscription checkout and returns the subscription" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment)
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment, query: PAYMENT_WITH_REFUNDS)
     stub_complete_subscription_checkout
 
     subscription = Pay.sync(ActionController::Parameters.new(mollie_payment_id: "tr_7UhSN1zuXS"))
@@ -21,7 +21,7 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   end
 
   test "Pay.sync returns the same subscription when the webhook completed the checkout first" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment)
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment, query: PAYMENT_WITH_REFUNDS)
     stub_complete_subscription_checkout
     from_webhook = Pay::Mollie.complete_checkout(mollie_object(::Mollie::Payment, :payment))
 
@@ -31,7 +31,7 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
 
   test "Pay.sync returns the Mollie payment while it is open or pending" do
     %w[open pending].each do |status|
-      stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment_open, status: status))
+      stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment_open, status: status), query: PAYMENT_WITH_REFUNDS)
 
       result = Pay.sync(mollie_payment_id: "tr_7UhSN1zuXS")
 
@@ -43,7 +43,7 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
 
   test "Pay.sync returns the Mollie payment when it failed, was canceled or expired" do
     %w[failed canceled expired].each do |status|
-      stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment_open, status: status))
+      stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment_open, status: status), query: PAYMENT_WITH_REFUNDS)
 
       result = Pay.sync(mollie_payment_id: "tr_7UhSN1zuXS")
 
@@ -55,7 +55,7 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   end
 
   test "Pay.sync hands a paid setup checkout to complete_checkout without assuming a subscription" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment, amount: {value: "0.00"}, metadata: {pay_checkout: "setup"}))
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment, amount: {value: "0.00"}, metadata: {pay_checkout: "setup"}), query: PAYMENT_WITH_REFUNDS)
     payment_method = @pay_customer.payment_methods.create!(processor_id: "mdt_h3gAaD5zP", default: true)
 
     result = Pay::Mollie.stub(:complete_checkout, ->(payment) { payment_method if payment.metadata.pay_checkout == "setup" }) do
@@ -66,7 +66,7 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   end
 
   test "Pay.sync returns the charge of a paid payment that isn't a checkout" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment).merge("metadata" => nil))
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment).merge("metadata" => nil), query: PAYMENT_WITH_REFUNDS)
 
     result = Pay.sync(mollie_payment_id: "tr_7UhSN1zuXS")
 
@@ -75,13 +75,13 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   end
 
   test "Pay.sync accepts string keys" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment_open)
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment_open, query: PAYMENT_WITH_REFUNDS)
 
     assert_instance_of ::Mollie::Payment, Pay.sync("mollie_payment_id" => "tr_7UhSN1zuXS")
   end
 
   test "Pay.sync ignores a payment whose customer isn't a Pay customer" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment, customerId: "cst_unknown"))
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment, customerId: "cst_unknown"), query: PAYMENT_WITH_REFUNDS)
 
     assert_nil Pay.sync(mollie_payment_id: "tr_7UhSN1zuXS")
     assert_not_requested(:any, /api\.mollie\.com.*(subscriptions|mandates)/)
@@ -90,7 +90,7 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   end
 
   test "Pay.sync ignores a payment without a customer" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment).except("customerId", "mandateId"))
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", response: mollie_json(:payment).except("customerId", "mandateId"), query: PAYMENT_WITH_REFUNDS)
 
     assert_nil Pay.sync(mollie_payment_id: "tr_7UhSN1zuXS")
     assert_equal 0, Pay::Charge.count
@@ -99,7 +99,7 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   test "a tampered payment id of another customer only ever touches that customer" do
     other = create_mollie_customer(processor_id: "cst_0therCust")
     other_payment = mollie_json(:payment, id: "tr_0therPay", customerId: "cst_0therCust", mandateId: "mdt_0ther")
-    stub_mollie(:get, "payments/tr_0therPay", response: other_payment)
+    stub_mollie(:get, "payments/tr_0therPay", response: other_payment, query: PAYMENT_WITH_REFUNDS)
     stub_mollie(:get, "customers/cst_0therCust/mandates/mdt_0ther", response: mollie_json(:mandate, id: "mdt_0ther"))
     stub_mollie(:get, "customers/cst_0therCust/subscriptions", query: {limit: "250"}, response: {"count" => 0, "_embedded" => {"subscriptions" => []}, "_links" => {}})
     created = mollie_json(:subscription, id: "sub_0ther", customerId: "cst_0therCust", mandateId: "mdt_0ther")
@@ -124,13 +124,13 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   end
 
   test "Pay.sync returns nil for a payment Mollie doesn't know" do
-    stub_mollie_error(:get, "payments/tr_g0ne", status: 404, title: "Not Found", detail: "No payment exists with token tr_g0ne.")
+    stub_mollie_error(:get, "payments/tr_g0ne", status: 404, title: "Not Found", detail: "No payment exists with token tr_g0ne.", query: PAYMENT_WITH_REFUNDS)
 
     assert_nil Pay.sync(mollie_payment_id: "tr_g0ne")
   end
 
   test "Pay.sync raises Pay::Mollie::Error when Mollie fails" do
-    stub_mollie_error(:get, "payments/tr_7UhSN1zuXS", status: 500, title: "Internal Server Error")
+    stub_mollie_error(:get, "payments/tr_7UhSN1zuXS", status: 500, title: "Internal Server Error", query: PAYMENT_WITH_REFUNDS)
 
     assert_raises(Pay::Mollie::Error) { Pay.sync(mollie_payment_id: "tr_7UhSN1zuXS") }
   end
@@ -151,7 +151,7 @@ class Pay::Mollie::ReturnSyncTest < ActiveSupport::TestCase
   end
 
   test "sync_from_params can be called directly" do
-    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment_open)
+    stub_mollie(:get, "payments/tr_7UhSN1zuXS", fixture: :payment_open, query: PAYMENT_WITH_REFUNDS)
 
     assert_equal "open", Pay::Mollie.sync_from_params(ActionController::Parameters.new(mollie_payment_id: "tr_7UhSN1zuXS")).status
     assert_nil Pay::Mollie.sync_from_params({})

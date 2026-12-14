@@ -315,13 +315,8 @@ class Pay::Mollie::CustomerSubscriptionCheckoutConcurrencyTest < ActiveSupport::
   end
 
   test "complete_checkout from two threads at once creates one Mollie subscription" do
-    # SQLite has no row locks (`lock!` is a no-op); Rails 8 serializes writers by starting every
-    # transaction with BEGIN IMMEDIATE, Rails 7.2 starts deferred transactions, so there the second
-    # thread fails with SQLite3::BusyException instead of waiting. PostgreSQL and MySQL lock the row.
-    if ActiveRecord::Base.connection.adapter_name.match?(/sqlite/i) && ActiveRecord.version < Gem::Version.new("8.0")
-      skip "SQLite transactions on Rails < 8 are deferred, so with_lock doesn't make threads wait"
-    end
-
+    # SQLite has no row locks (`lock!` is a no-op), but Rails starts every SQLite transaction with
+    # BEGIN IMMEDIATE, so the second thread waits. PostgreSQL and MySQL lock the row.
     pay_customer = create_mollie_customer(processor_id: "cst_8wmqcHMN4U")
     stub_complete_subscription_checkout(delay: 0.3)
     payment = mollie_object(::Mollie::Payment, :payment)
