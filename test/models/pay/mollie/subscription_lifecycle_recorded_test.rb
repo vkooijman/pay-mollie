@@ -1,6 +1,6 @@
 require "test_helper"
 
-# The subscription lifecycle ([pay-mollie] 6) against Mollie test mode, replayed from VCR cassettes
+# The subscription lifecycle against Mollie test mode, replayed from VCR cassettes
 # in test/vcr_cassettes/subscriptions/. Skipped until the cassettes are recorded:
 #
 #   MOLLIE_API_KEY=test_… bin/rails test test/models/pay/mollie/subscription_lifecycle_recorded_test.rb

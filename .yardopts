@@ -1,0 +1,7 @@
+--markup markdown
+--no-private
+--hide-api private
+--readme README.md
+--files CHANGELOG.md,docs/*.md
+app/**/*.rb
+lib/**/*.rb

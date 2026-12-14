@@ -12,6 +12,7 @@ gem "puma"
 group :development, :test do
   gem "standard", "~> 1.40", require: false
   gem "debug", ">= 1.0.0"
+  gem "yard", "~> 0.9", require: false
 end
 
 group :test do

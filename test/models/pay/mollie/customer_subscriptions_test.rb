@@ -1,6 +1,6 @@
 require "test_helper"
 
-# Pay::Mollie::Customer#subscribe and #sync_subscriptions ([pay-mollie] 5)
+# Pay::Mollie::Customer#subscribe and #sync_subscriptions
 class Pay::Mollie::CustomerSubscriptionsTest < ActiveSupport::TestCase
   SUBSCRIPTIONS_URL = "#{MollieTestHelpers::MOLLIE_API}/customers/cst_8wmqcHMN4U/subscriptions".freeze
 

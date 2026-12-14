@@ -18,7 +18,7 @@ class BillingController < ApplicationController
     redirect_to billing_path, notice: "Reconciliation job: #{result.inspect}"
   end
 
-  # Update the card through a €0.00 setup checkout ([pay-mollie] 8)
+  # Update the card through a €0.00 setup checkout
   def update_card
     checkout = pay_customer.checkout(mode: :setup, redirect_url: checkout_return_url, cancel_url: checkout_return_url)
     redirect_to checkout.url, allow_other_host: true

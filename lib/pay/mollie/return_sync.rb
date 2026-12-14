@@ -7,6 +7,7 @@ module Pay
     # Pay 13 keeps its handlers in a frozen `Pay::SYNC_HANDLERS`, so this module is prepended onto
     # `Pay.singleton_class` instead. Apps that call `Pay.sync(params)` on their checkout return
     # page (such as Jumpstart Pro's `Checkout::ReturnsController`) work unchanged.
+    # @api private
     module ReturnSync
       # The query parameter Mollie's redirect URL carries
       PARAM = "mollie_payment_id".freeze

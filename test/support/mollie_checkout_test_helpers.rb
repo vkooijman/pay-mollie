@@ -1,4 +1,4 @@
-# Stubs for finishing a subscription checkout ([pay-mollie] 7): what
+# Stubs for finishing a subscription checkout: what
 # Pay::Mollie::Customer#complete_subscription_checkout asks Mollie for.
 module MollieCheckoutTestHelpers
   SUBSCRIPTIONS_URL = "https://api.mollie.com/v2/customers/cst_8wmqcHMN4U/subscriptions".freeze

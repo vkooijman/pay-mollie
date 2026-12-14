@@ -1,6 +1,6 @@
 module Pay
   module Mollie
-    # Finishes a paid setup checkout ([pay-mollie] 8) whose new mandate Mollie hadn't marked valid
+    # Finishes a paid setup checkout (card update) whose new mandate Mollie hadn't marked valid
     # yet when the webhook or the customer's return handled it.
     #
     # Mollie can report a card first payment as `paid` a moment before the mandate it created
@@ -12,7 +12,9 @@ module Pay
       # Raised while the setup checkout's mandate is still pending; the job retries on it
       class MandatePending < Pay::Mollie::Error; end
 
+      # How long to wait between attempts while the mandate is still pending
       RETRY_WAIT = 30.seconds
+      # How many times the job runs before it gives up (about 5 minutes)
       ATTEMPTS = 10
 
       retry_on MandatePending, wait: RETRY_WAIT, attempts: ATTEMPTS

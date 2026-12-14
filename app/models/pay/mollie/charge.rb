@@ -14,9 +14,11 @@ module Pay
       extend Pay::Sync
 
       # Mollie payment methods stored under Pay's name for them; others keep Mollie's name.
+      # @api private
       PAYMENT_METHOD_TYPES = {"creditcard" => "card"}.freeze
 
       # Refund statuses that count towards `amount_refunded`: all but `failed` and `canceled`
+      # @api private
       COUNTED_REFUND_STATUSES = %w[queued pending processing refunded].freeze
 
       # @!attribute [rw] amount_charged_back
@@ -86,6 +88,7 @@ module Pay
       #
       # @param payment [::Mollie::Payment]
       # @return [Integer]
+      # @api private
       def self.refunded_amount(payment)
         processed = Amount.to_subunits(payment.amount_refunded).to_i
         embedded = payment.attributes.dig("_embedded", "refunds")
@@ -99,10 +102,10 @@ module Pay
 
       # The Pay subscription a payment belongs to; only one of this customer's.
       #
-      # - [pay-mollie] 5's `Pay::Mollie::Subscription.find_for_payment` (Mollie's `subscriptionId`,
+      # - `Pay::Mollie::Subscription.find_for_payment` (Mollie's `subscriptionId`,
       #   then `metadata.pay_subscription_id`) finds it for the payments a subscription generates;
       # - a subscription checkout's first payment has neither, so it is found by
-      #   `data["mollie_first_payment_id"]` (set by [pay-mollie] 7's checkout);
+      #   `data["mollie_first_payment_id"]` (set by the subscription checkout);
       # - otherwise the charge keeps the subscription it is linked to, so syncing again (for
       #   example on a refund's webhook) never unlinks it.
       #

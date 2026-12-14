@@ -66,13 +66,14 @@ module Pay
         raise Pay::NotSupportedError, "Mollie adds payment methods through a hosted checkout: use checkout(mode: :setup)"
       end
 
-      # == Payment methods ([pay-mollie] 4: sync_payment_methods)
+      # == Payment methods
       #
 
       # @!attribute mollie_default_mandate_id
       #   The mandate the customer chose as default with {Pay::Mollie::PaymentMethod#make_default!}.
       #   Syncs keep it the default while it exists; without it the newest valid mandate is default.
       #   @return [String, nil]
+      #   @api private
       store_accessor :data, :mollie_default_mandate_id
 
       # Mirrors the customer's Mollie mandates as payment methods: valid and pending mandates are
@@ -100,7 +101,7 @@ module Pay
 
       # (end of payment methods)
 
-      # == Subscriptions ([pay-mollie] 5: subscribe, sync_subscriptions)
+      # == Subscriptions
       #
 
       # Starts a Mollie subscription for a customer that already has a valid mandate, and syncs it
@@ -197,7 +198,7 @@ module Pay
 
       # (end of subscriptions)
 
-      # == Checkout ([pay-mollie] 7: checkout and shared helpers; 8: setup mode; 10: payment mode)
+      # == Checkout
       #
 
       # Starts a Mollie hosted checkout. Redirect the customer to the returned checkout's `url`:
@@ -208,8 +209,8 @@ module Pay
       # Mollie sends the customer back to `redirect_url` (default: the app's root URL) with
       # `mollie_payment_id=tr_…` added, which `Pay.sync(params)` understands.
       #
-      # @param mode [Symbol] `:subscription` (a new subscription; [pay-mollie] 7) or `:setup`
-      #   (add or replace the card; [pay-mollie] 8)
+      # @param mode [Symbol] `:subscription` (a new subscription) or `:setup`
+      #   (add or replace the card)
       # @param options [Hash] passed to the mode's checkout method
       # @return [Pay::Mollie::Checkout]
       # @raise [Pay::NotSupportedError] for `mode: :payment` and unknown modes
@@ -222,7 +223,7 @@ module Pay
         end
       end
 
-      # -- Subscription checkout ([pay-mollie] 7: subscription_checkout, complete_subscription_checkout)
+      # -- Subscription checkout
       #
 
       # Starts a new subscription through Mollie's hosted checkout; `checkout(mode: :subscription)`
@@ -253,6 +254,7 @@ module Pay
       #   only one v1 supports)
       # @return [Pay::Mollie::Checkout] redirect the customer to its `url`
       # @raise [Pay::Mollie::Error] when the plan is invalid or Mollie refuses the payment
+      # @api private
       def subscription_checkout(plan:, quantity: 1, name: Pay.default_product_name, redirect_url: nil, cancel_url: nil, locale: nil, **options)
         mollie_plan = Pay::Mollie.plan_for(plan, quantity: quantity)
 
@@ -284,6 +286,7 @@ module Pay
       # @return [Pay::Mollie::Subscription, nil] nil when the payment isn't paid
       # @raise [ArgumentError] when the payment belongs to another Mollie customer
       # @raise [Pay::Mollie::Error] when the plan is invalid or Mollie refuses the subscription
+      # @api private
       def complete_subscription_checkout(payment)
         raise ArgumentError, "Mollie payment #{payment.id} belongs to #{payment.customer_id.inspect}, not #{processor_id.inspect}" if payment.customer_id != processor_id
         return unless payment.paid?
@@ -363,7 +366,7 @@ module Pay
 
       # (end of subscription checkout)
 
-      # -- Setup checkout ([pay-mollie] 8: setup_checkout, complete_setup_checkout)
+      # -- Setup checkout (update the card)
       #
 
       # Starts a hosted checkout that adds or replaces the customer's card: a €0.00 card first
@@ -404,7 +407,7 @@ module Pay
       #
       # The €0.00 payment doesn't become a charge ({Pay::Mollie::Charge.sync} skips zero amounts).
       # Past due subscriptions keep their status: Mollie's own retries charge the new mandate, and
-      # [pay-mollie] 9 marks them active again when a retry is paid.
+      # {Pay::Mollie::Renewals} marks them active again when a retry is paid.
       #
       # When the customer has meanwhile chosen a card whose mandate is newer than this one (a late
       # webhook of an older setup checkout), the new card is synced but not made the default.

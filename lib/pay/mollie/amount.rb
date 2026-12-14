@@ -4,6 +4,7 @@ module Pay
     # Mollie's amounts (a decimal string with exactly the currency's number of decimals).
     #
     # Pay stores currencies downcased (`"eur"`); Mollie wants them upcased (`"EUR"`).
+    # @api private
     module Amount
       # @param subunits [Integer] such as 1999
       # @param currency [String, Symbol] ISO code, any case
