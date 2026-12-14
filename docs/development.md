@@ -94,7 +94,9 @@ checkout lets you choose each payment's outcome. Record the run in the results t
 6. **Cancel now, swap, change quantity.** Cancel now ends it at once. Swap `daily` → `daily_plus`
    and `daily` → `basic_monthly` (an interval change), and change the quantity: the Mollie
    subscription's amount and interval change from the next payment, and `nextPaymentDate` is
-   kept.
+   kept. (Mollie itself keeps `nextPaymentDate` when the interval is PATCHed, checked on
+   2026-12-14; pay-mollie PATCHes it back should that ever change.) The current period keeps
+   its start: a daily period swapped to monthly still shows today → tomorrow.
 7. **Update card.** Billing → Update card, pay the €0.00 setup checkout with another card. The new
    mandate becomes the default and the subscriptions are moved to it.
 8. **Refunds.** Refund part of a charge, then the rest. `amount_refunded` follows through the

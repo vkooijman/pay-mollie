@@ -328,6 +328,20 @@ class Pay::Mollie::SubscriptionTest < ActiveSupport::TestCase
 
   # == sync: current period
 
+  test "sync keeps the period start when the interval changes but the next payment date doesn't" do
+    create_pay_subscription(processor_plan: "daily", current_period_start: Time.zone.parse("2027-01-11"), current_period_end: Time.zone.parse("2027-01-12"))
+
+    subscription = Pay::Mollie::Subscription.sync("sub_rVKGtNd6s3", object: mollie_subscription(interval: "1 month", next_payment_date: "2027-01-12"))
+
+    assert_equal Time.zone.parse("2027-01-11"), subscription.current_period_start
+    assert_equal Time.zone.parse("2027-01-12"), subscription.current_period_end
+
+    renewed = Pay::Mollie::Subscription.sync("sub_rVKGtNd6s3", object: mollie_subscription(interval: "1 month", next_payment_date: "2027-02-12"))
+
+    assert_equal Time.zone.parse("2027-01-12"), renewed.current_period_start
+    assert_equal Time.zone.parse("2027-02-12"), renewed.current_period_end
+  end
+
   {
     ["1 month", "2027-01-12"] => "2026-12-12",
     ["1 month", "2027-03-31"] => "2027-02-28",

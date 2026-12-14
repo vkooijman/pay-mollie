@@ -166,7 +166,13 @@ module Pay
           trial_ends_at: nil
         }
         attributes[:payment_method_id] = object.mandate_id if object.mandate_id.present?
-        attributes.merge!(period_attributes(object.next_payment_date, object.interval))
+        period = period_attributes(object.next_payment_date, object.interval)
+        # The period didn't move (for example a swap to another interval): it still began when it
+        # began, not one new interval before its end
+        if period.any? && pay_subscription&.current_period_start && pay_subscription.current_period_end == period[:current_period_end]
+          period = period.except(:current_period_start)
+        end
+        attributes.merge!(period)
         attributes.merge!(status_attributes(object, pay_subscription))
       end
 
@@ -176,6 +182,9 @@ module Pay
       #
       # A canceled or completed Mollie subscription has no next payment date; the local period
       # is kept then.
+      #
+      # {attributes_for} keeps the local start while the end doesn't change, so changing the
+      # interval mid-period doesn't move the start of the period the customer already paid for.
       #
       # @api private
       # @param next_payment_date [Date, nil]
