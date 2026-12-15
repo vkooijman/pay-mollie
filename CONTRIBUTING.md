@@ -37,6 +37,30 @@ bundle exec rake                          # standard (lint) + tests
 [docs/development.md](docs/development.md) explains how pay-mollie plugs into Pay, how to record
 cassettes, and how to try your change by hand against Mollie test mode with the dummy app.
 
+## Commit messages
+
+Commits follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```
+<type>[optional scope][!]: <description>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+- **Type**: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `style`, `build` (dependencies,
+  gemspec), `ci`, `chore` (tooling, the demo app) or `revert`.
+- **Scope** (optional): the area in parentheses, lowercase, for example `checkout`, `webhooks`,
+  `subscriptions`, `refunds` or `demo`.
+- **Description**: imperative mood, lowercase start, no full stop, the first line at most 72
+  characters. For example: `fix(refunds): refund what Mollie has left, not what the local record says`.
+- **Body** (optional): what changed and why, wrapped at 72 characters.
+- **Breaking changes**: `!` before the colon plus a `BREAKING CHANGE:` footer that explains how to
+  migrate.
+
+Keep each commit to one logical change.
+
 ## Pull requests
 
 - Add tests for the change, and update the README or `docs/` when behaviour changes.
