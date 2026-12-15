@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.0.alpha2
+
+The first release published to RubyGems. The gem's code is the same as 0.1.0.alpha1, which was tagged but never published.
+
+- Development: tested with minitest 6 and webmock 5; releases create the gem on RubyGems through a pending trusted publisher
+
 ## 0.1.0.alpha1
 
 First release, an alpha: subscriptions paid by card through Mollie's hosted checkout.

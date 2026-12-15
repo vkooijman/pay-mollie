@@ -43,7 +43,7 @@ so other currencies aren't blocked.
 ```ruby
 # Gemfile
 gem "pay", "~> 13.0"
-gem "pay-mollie", "0.1.0.alpha1"   # a pre-release: name the version until 0.1.0 is out
+gem "pay-mollie", "0.1.0.alpha2"   # a pre-release: name the version until 0.1.0 is out
 ```
 
 Then install Pay as described in
