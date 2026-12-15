@@ -15,7 +15,7 @@ jobs:
       contents: write # rake release pushes the tag (already there) and the gem's GitHub release
       id-token: write # trusted publishing
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
