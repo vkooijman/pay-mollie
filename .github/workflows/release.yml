@@ -2,7 +2,9 @@ name: Release
 
 # Publishes the gem to RubyGems when a version tag (v0.1.0) is pushed, through RubyGems trusted
 # publishing: no API key is stored in GitHub. Set up the trusted publisher on rubygems.org first
-# (repository vkooijman/pay-mollie, workflow release.yml, environment release).
+# (repository vkooijman/pay-mollie, workflow release.yml, environment release). Until the gem's
+# first release that is a pending trusted publisher, which also needs the RubyGems.org account ID
+# that will own the gem: set it as the repository variable RUBYGEMS_OWNER_ID.
 on:
   push:
     tags: ["v*"]
@@ -32,3 +34,5 @@ jobs:
           RAILS_ENV: test
       - run: bundle exec rake
       - uses: rubygems/release-gem@v1
+        with:
+          owner: ${{ vars.RUBYGEMS_OWNER_ID }} # only used to create the gem on its first release
