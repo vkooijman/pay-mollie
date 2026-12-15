@@ -103,7 +103,11 @@ The webhook token is generated once and kept in `test/dummy/tmp/mollie_webhook_t
   or subscription was created with, so notifications for objects from an earlier run go to an
   address that no longer exists. Handle such a payment on the Activity page, or press Sync on
   the Billing page. For renewal tests that span days, keep `bin/dev` running (and the Mac awake),
-  or use a named tunnel with a fixed address.
+  or use a named tunnel with a fixed address. A quick tunnel can also stop on its own (on
+  2026-12-14 one answered "Tunnel not found" after about three and a half hours). After a
+  restart, point a subscription's renewals at the new address by updating its `webhookUrl` in
+  Mollie (`Mollie::Customer::Subscription.update(id, customer_id:, webhook_url:)`), keeping the
+  path and token.
 - A fresh quick tunnel can take a few seconds to answer. Mollie retries failed webhooks.
 - Emails use the `:test` delivery method: nothing leaves the machine; the Activity page shows them.
 
@@ -126,7 +130,15 @@ checkout lets you choose each payment's outcome. Record the run in the results t
 3. **Renewal paid.** The day after scenario 1, Mollie charges the renewal. Billing shows a second
    charge linked to the subscription, and the period moved one day forward.
 4. **Renewal failed, then paid.** A failed renewal makes the subscription `past_due` and sends a
-   payment-failed email; Mollie's paid retry makes it `active` again.
+   payment-failed email; Mollie's paid retry makes it `active` again. Test mode can't produce a
+   failed card renewal: Mollie creates the renewal already `paid` (seen on 2026-12-15, paid within
+   a second), and the `changePaymentState` page of a paid payment only offers a refund or a
+   chargeback. So simulate it in `test/dummy` with `bin/rails runner`: copy a real renewal payment
+   (`Mollie::Payment.new(payment.attributes.merge(...))`, snake_case keys) into a failed one with
+   a new id and no `paid_at`, then a paid one created after it, and pass each to
+   `Pay::Mollie::Webhooks::Notification#call` with `fetch_payment` replaced by one that returns
+   the copy. The subscription sync still talks to Mollie. Back up the database first and restore
+   it afterwards, because the paid copy leaves a charge that Mollie doesn't know.
 5. **Cancel and resume.** Cancel: the subscription stays active until the end of the paid-through
    day (grace period) and its Mollie subscription is canceled. Resume within the grace period:
    a new Mollie subscription whose first payment is on the old end date, so nothing is charged
@@ -166,7 +178,7 @@ checkout lets you choose each payment's outcome. Record the run in the results t
 | Date | Gem version | Scenarios | Result | Notes |
 | --- | --- | --- | --- | --- |
 | 2026-12-14 | 0.1.0.pre | 1, 2, 5–10 | Passed | Fixed along the way: the period start after an interval swap, a card update whose mandate was still pending, local subscriptions keeping the old mandate, refunding the rest while a refund is pending. A subscription canceled outside the app now keeps access until its paid-through day. |
-| | 0.1.0.pre | 3, 4 | Not run yet | The first renewals are due on 2026-12-15. |
+| 2026-12-15 | 0.1.0.pre | 3, 4 | Passed | 3: Mollie charged the renewal at 01:29; its webhook was missed because the quick tunnel had stopped, so it was sent again by hand through a new tunnel: second charge, period moved one day, receipt email. 4: simulated (see the scenario): `past_due` with the failure reason, one payment-failed email (none on a repeated webhook), `mollie.subscription.past_due` fired, then `active` again after the paid retry. Mollie's own retry of a failed renewal can't be tested in test mode. |
 
 Record what Mollie did that wasn't obvious (for example how changing the interval affected
-`nextPaymentDate`, or how to make a test-mode renewal fail).
+`nextPaymentDate`, or that a test-mode card renewal can't be made to fail).
