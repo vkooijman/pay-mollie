@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-## 0.1.0
+## 0.1.0.alpha1
 
-First release: subscriptions paid by card through Mollie's hosted checkout.
+First release, an alpha: subscriptions paid by card through Mollie's hosted checkout.
 
 - Requires Pay 13, mollie-api-ruby 4.19 or later 4.x, Rails 8.1 or later and Ruby 3.3 or later (Ruby 3.3, 3.4 and 4.0 are tested)
 - Mollie as a Pay processor: configuration through credentials or the environment, `plan_resolver` for plan prices, Mollie customers

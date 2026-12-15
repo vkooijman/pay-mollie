@@ -24,6 +24,6 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: pay-mollie 0.1.0, pay 13.8.0, mollie-api-ruby 4.19.1, Rails 8.1, Ruby 3.4
+      placeholder: pay-mollie 0.1.0.alpha1, pay 13.8.0, mollie-api-ruby 4.19.1, Rails 8.1, Ruby 3.4
     validations:
       required: true
