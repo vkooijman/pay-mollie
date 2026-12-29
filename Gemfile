@@ -18,6 +18,6 @@ end
 group :test do
   gem "minitest", "~> 6.1"
   gem "minitest-mock", "~> 5.27" # Minitest::Mock and stub, a separate gem since minitest 6
-  gem "webmock", "~> 5.1"
+  gem "webmock", "~> 6.0"
   gem "vcr", "~> 6.3"
 end
